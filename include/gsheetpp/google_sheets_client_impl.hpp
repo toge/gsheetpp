@@ -237,6 +237,21 @@ namespace detail {
   auto parse_create_spreadsheet_response(std::string_view json) -> std::expected<std::string, GoogleSheetsError>;
 
   /**
+   * @brief Drive API files.list の 1 ページ応答を表します。
+   */
+  struct DriveFilesPage {
+    std::vector<DriveFile>     files{};            ///< 取得したファイル一覧です。
+    std::optional<std::string> next_page_token{};  ///< 次ページトークンです。
+  };
+
+  /**
+   * @brief Drive API files.list の 1 ページ応答を変換します。
+   * @param json 応答 JSON です。
+   * @return 成功時は DriveFilesPage、失敗時は GoogleSheetsError です。
+   */
+  auto parse_drive_files_page_response(std::string_view json) -> std::expected<DriveFilesPage, GoogleSheetsError>;
+
+  /**
    * @brief Drive API files.list 応答を DriveFile のリストに変換します。
    * @param json 応答 JSON です。
    * @return 成功時は DriveFile のリスト、失敗時は GoogleSheetsError です。
@@ -1085,29 +1100,48 @@ template <Authenticator Auth>
  */
 auto BasicGoogleSheetsClient<Auth>::fetch_root_spreadsheets_async() -> std::future<std::expected<std::vector<DriveFile>, GoogleSheetsError>> {
   return run_async([client = *this]() mutable -> std::expected<std::vector<DriveFile>, GoogleSheetsError> {
-    auto const q   = "mimeType = 'application/vnd.google-apps.spreadsheet' and 'root' in parents and trashed = false";
-    auto       url = std::string{"https://www.googleapis.com/drive/v3/files"};
-    url            = detail::append_query_parameter(std::move(url), "q", q);
-    url            = detail::append_query_parameter(std::move(url), "fields", "files(id,name)");
+    auto constexpr q = "mimeType = 'application/vnd.google-apps.spreadsheet' and 'root' in parents and trashed = false";
 
-    auto request = detail::HttpRequest{
-        .method = "GET",
-        .url    = std::move(url),
-    };
-    auto prepared = client.prepare_request(request, false);
-    if (!prepared) {
-      return std::unexpected{prepared.error()};
-    }
+    auto results    = std::vector<DriveFile>{};
+    auto page_token = std::optional<std::string>{};
+    for (;;) {
+      auto url = std::string{"https://www.googleapis.com/drive/v3/files"};
+      url      = detail::append_query_parameter(std::move(url), "q", q);
+      url      = detail::append_query_parameter(std::move(url), "fields", "files(id,name),nextPageToken");
+      if (page_token.has_value()) {
+        url = detail::append_query_parameter(std::move(url), "pageToken", *page_token);
+      }
 
-    auto response = client.execute_request(std::move(request), true);
-    if (!response) {
-      return std::unexpected{response.error()};
-    }
-    if (response->status_code >= 400) {
-      return std::unexpected{detail::make_api_response_error(*response)};
-    }
+      auto request = detail::HttpRequest{
+          .method = "GET",
+          .url    = std::move(url),
+      };
+      auto prepared = client.prepare_request(request, false);
+      if (!prepared) {
+        return std::unexpected{prepared.error()};
+      }
 
-    return detail::parse_drive_files_response(response->body);
+      auto response = client.execute_request(std::move(request), true);
+      if (!response) {
+        return std::unexpected{response.error()};
+      }
+      if (response->status_code >= 400) {
+        return std::unexpected{detail::make_api_response_error(*response)};
+      }
+
+      auto page = detail::parse_drive_files_page_response(response->body);
+      if (!page) {
+        return std::unexpected{page.error()};
+      }
+      for (auto& file : page->files) {
+        results.push_back(std::move(file));
+      }
+      if (!page->next_page_token.has_value() || page->next_page_token->empty()) {
+        break;
+      }
+      page_token = std::move(page->next_page_token);
+    }
+    return results;
   });
 }
 

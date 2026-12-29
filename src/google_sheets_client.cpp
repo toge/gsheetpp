@@ -99,7 +99,8 @@ struct BatchUpdatePayload {
  * @brief Drive API files.list 応答を受け取る一時構造体です。
  */
 struct DriveFilesPayload {
-  std::vector<DriveFile> files{};
+  std::vector<DriveFile>     files{};
+  std::optional<std::string> nextPageToken{};
 };
 
 /**
@@ -325,7 +326,9 @@ struct meta<gsheetpp::DriveFile> {
 template <>
 struct meta<gsheetpp::DriveFilesPayload> {
   using T = gsheetpp::DriveFilesPayload;
-  static constexpr auto value = object("files", &T::files);
+  static constexpr auto value = object(
+      "files", &T::files,
+      "nextPageToken", &T::nextPageToken);
 };
 
 template <>
@@ -1062,16 +1065,32 @@ namespace detail {
   }
 
   /**
+   * @brief Drive API files.list の 1 ページ応答を変換します。
+   * @param json 応答 JSON です。
+   * @return 成功時は DriveFilesPage、失敗時は GoogleSheetsError です。
+   */
+  auto parse_drive_files_page_response(std::string_view json) -> std::expected<DriveFilesPage, GoogleSheetsError> {
+    auto payload = parse_json<DriveFilesPayload>(json, "failed to parse drive files response");
+    if (!payload) {
+      return std::unexpected{payload.error()};
+    }
+    return DriveFilesPage{
+        .files           = std::move(payload->files),
+        .next_page_token = std::move(payload->nextPageToken),
+    };
+  }
+
+  /**
    * @brief Drive API files.list 応答を DriveFile のリストに変換します。
    * @param json 応答 JSON です。
    * @return 成功時は DriveFile のリスト、失敗時は GoogleSheetsError です。
    */
   auto parse_drive_files_response(std::string_view json) -> std::expected<std::vector<DriveFile>, GoogleSheetsError> {
-    auto payload = parse_json<DriveFilesPayload>(json, "failed to parse drive files response");
-    if (!payload) {
-      return std::unexpected{payload.error()};
+    auto page = parse_drive_files_page_response(json);
+    if (!page) {
+      return std::unexpected{page.error()};
     }
-    return std::move(payload->files);
+    return std::move(page->files);
   }
 
   /**
