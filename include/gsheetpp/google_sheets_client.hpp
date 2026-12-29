@@ -128,7 +128,7 @@ struct UserOAuth2Auth {
  *
  * TokenInfo は gsheetpp/detail/internal_types.hpp で定義済みのため、
  * ここでは再宣言しません。
- */;
+ */
 
 /**
  * @brief スプレッドシート内の各シート（タブ）の情報を保持します。
