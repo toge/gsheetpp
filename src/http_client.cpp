@@ -35,7 +35,11 @@ namespace {
   auto write_callback(char* ptr, size_t size, size_t nmemb, void* userdata) -> size_t {
     auto const total  = size * nmemb;
     auto*      buffer = static_cast<std::string*>(userdata);
-    buffer->append(ptr, total);
+    try {
+      buffer->append(ptr, total);
+    } catch (...) {
+      return 0;
+    }
     return total;
   }
 
@@ -80,8 +84,13 @@ public:
     }
 
     auto curl() -> CURL* { return curl_; }
-    auto append_header(char const* header_line) -> void {
-      header_list_ = curl_slist_append(header_list_, header_line);
+    auto append_header(char const* header_line) -> bool {
+      auto* updated = curl_slist_append(header_list_, header_line);
+      if (updated == nullptr) {
+        return false;
+      }
+      header_list_ = updated;
+      return true;
     }
     auto headers() -> curl_slist* { return header_list_; }
 
@@ -113,7 +122,12 @@ auto perform_http_request(detail::HttpRequest const& request) -> std::expected<d
 
   // 呼び出し側が組み立てたヘッダー列を、そのまま libcurl の slist に移します。
   for (auto const& header : request.headers) {
-    handle.append_header(header.c_str());
+    if (!handle.append_header(header.c_str())) {
+      return std::unexpected{GoogleSheetsError{
+          .kind    = GoogleSheetsErrorKind::network,
+          .message = "failed to append request header",
+      }};
+    }
   }
 
   auto constexpr CONNECT_TIMEOUT_SECONDS = 10L;
