@@ -342,7 +342,7 @@ template <Authenticator Auth>
  * @brief コピーコンストラクタです。auth / transport / clock / shared_state を
  *        浅く共有して複製します。共有 token キャッシュはコピー後も一貫しています。
  */
-BasicGoogleSheetsClient<Auth>::BasicGoogleSheetsClient(BasicGoogleSheetsClient const& other) : impl_{std::make_unique<Impl>(*other.impl_)} {}
+BasicGoogleSheetsClient<Auth>::BasicGoogleSheetsClient(BasicGoogleSheetsClient const& other) : impl_{other.impl_} {}
 
 template <Authenticator Auth>
 /**
@@ -356,7 +356,7 @@ template <Authenticator Auth>
  */
 auto BasicGoogleSheetsClient<Auth>::operator=(BasicGoogleSheetsClient const& other) -> BasicGoogleSheetsClient& {
   if (this != &other) {
-    impl_ = std::make_unique<Impl>(*other.impl_);
+    impl_ = other.impl_;
   }
   return *this;
 }
@@ -382,7 +382,7 @@ template <Authenticator Auth>
  * @param clock 現在時刻取得関数です。
  */
 BasicGoogleSheetsClient<Auth>::BasicGoogleSheetsClient(Auth auth, detail::TransportFunction transport, detail::ClockFunction clock)
-    : impl_{std::make_unique<Impl>()} {
+    : impl_{std::make_shared<Impl>()} {
   impl_->auth         = std::make_shared<Auth>(std::move(auth));
   impl_->transport    = std::move(transport);
   impl_->clock        = std::move(clock);

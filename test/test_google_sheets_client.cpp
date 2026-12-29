@@ -666,6 +666,21 @@ TEST_CASE("concurrent reads share one token refresh", "[client]") {
 /**
  * @brief 認証方式の切り替えと API key 挙動を検証します。
  */
+TEST_CASE("copying a moved-from client does not dereference a null impl", "[client]") {
+  auto client = gsheetpp::BasicGoogleSheetsClient{
+      gsheetpp::ApiKeyAuth{.api_key = "demo-key"},
+      [](gsheetpp::detail::HttpRequest const&) -> std::expected<gsheetpp::detail::HttpResponse, gsheetpp::GoogleSheetsError> {
+        return gsheetpp::detail::HttpResponse{.status_code = 200, .body = "{}"};
+      }};
+
+  auto moved    = std::move(client);
+  auto copy     = client;
+  auto assigned = moved;
+  assigned      = client;
+
+  CHECK(moved.authenticator().api_key == "demo-key");
+}
+
 TEST_CASE("set_authenticator rebinds the client type", "[client][auth]") {
   auto client = gsheetpp::GoogleSheetsClient{gsheetpp::ServiceAccountConfig{
       .client_email = "svc@example.iam.gserviceaccount.com",
