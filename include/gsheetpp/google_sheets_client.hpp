@@ -69,9 +69,9 @@ struct UserOAuth2Auth {
   ///       認可コードの取得（ブラウザリダイレクト）はこのライブラリのスコープ外であり、
   ///       スコープの指定は認可 URL 構築時にアプリケーション側で行う必要があります。
   std::vector<std::string>            scopes{};                                             ///< 認可時に要求したスコープ一覧です。
-  std::string                         authorization_code{};                                 ///< 初回トークン交換に使う認可コードです。
-  std::string                         refresh_token{};                                      ///< 再認可なしで再取得するための refresh token です。
-  mutable std::shared_ptr<std::mutex> refresh_token_mutex{std::make_shared<std::mutex>()};  ///< refresh token 参照を直列化する mutex です。
+  std::string                         authorization_code{};                                 ///< 初回トークン交換に使う認可コードです（アクセサ経由で保護されます）。
+  std::string                         refresh_token{};                                      ///< 再認可なしで再取得するための refresh token です（アクセサ経由で保護されます）。
+  std::shared_ptr<std::mutex>         refresh_token_mutex{std::make_shared<std::mutex>()};  ///< token 参照を直列化する mutex です。
 
   /**
    * @brief 現在保持している refresh token を取得します。
@@ -91,16 +91,35 @@ struct UserOAuth2Auth {
     refresh_token = std::move(value);
   }
 
+  /**
+   * @brief 現在保持している authorization code を取得します。
+   * @return 現在の authorization code 文字列です。
+   */
+  auto current_authorization_code() const -> std::string {
+    auto _ = std::scoped_lock{ensure_refresh_token_mutex()};
+    return authorization_code;
+  }
+
+  /**
+   * @brief authorization code を消去します。
+   */
+  auto clear_authorization_code() -> void {
+    auto _ = std::scoped_lock{ensure_refresh_token_mutex()};
+    authorization_code.clear();
+  }
+
   private:
   /**
    * @brief move 後でも安全に使えるよう refresh token 用 mutex を用意します。
    * @return refresh token 保護に使う mutex 参照です。
    */
   auto ensure_refresh_token_mutex() const -> std::mutex& {
-    if (!refresh_token_mutex) {
-      refresh_token_mutex = std::make_shared<std::mutex>();
+    if (refresh_token_mutex) {
+      return *refresh_token_mutex;
     }
-    return *refresh_token_mutex;
+    // move 済みインスタンスへの並行アクセスでも共有状態を書き換えないよう、固定の mutex を使います。
+    static auto fallback_mutex = std::mutex{};
+    return fallback_mutex;
   }
 };
 

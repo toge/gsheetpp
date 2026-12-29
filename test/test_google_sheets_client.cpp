@@ -944,14 +944,45 @@ TEST_CASE("user oauth authorization_code exchange requires redirect_uri", "[clie
 
 TEST_CASE("moved-from user oauth objects keep refresh token accessors safe", "[client][oauth]") {
   auto auth = gsheetpp::UserOAuth2Auth{
+      .client_id          = "client-id",
+      .client_secret      = "client-secret",
+      .authorization_code = "auth-code-123",
+      .refresh_token      = "refresh-123",
+  };
+  auto moved = std::move(auth);
+
+  CHECK_NOTHROW(std::ignore = auth.current_refresh_token());
+  CHECK_NOTHROW(auth.set_refresh_token("replacement"));
+  auth.authorization_code = "auth-code-456";
+  CHECK(auth.current_authorization_code() == "auth-code-456");
+  CHECK_NOTHROW(auth.clear_authorization_code());
+  CHECK(auth.current_authorization_code().empty());
+  CHECK(moved.current_refresh_token() == "refresh-123");
+}
+
+TEST_CASE("moved-from user oauth accessors are safe from multiple threads", "[client][oauth]") {
+  auto auth = gsheetpp::UserOAuth2Auth{
       .client_id     = "client-id",
       .client_secret = "client-secret",
       .refresh_token = "refresh-123",
   };
   auto moved = std::move(auth);
 
-  CHECK_NOTHROW(std::ignore = auth.current_refresh_token());
-  CHECK_NOTHROW(auth.set_refresh_token("replacement"));
+  auto threads = std::vector<std::thread>{};
+  for (int i = 0; i < 4; ++i) {
+    threads.emplace_back([&auth] {
+      for (int j = 0; j < 100; ++j) {
+        std::ignore = auth.current_refresh_token();
+        auth.set_refresh_token("replacement");
+        std::ignore = auth.current_authorization_code();
+        auth.clear_authorization_code();
+      }
+    });
+  }
+  for (auto& thread : threads) {
+    thread.join();
+  }
+
   CHECK(moved.current_refresh_token() == "refresh-123");
 }
 
