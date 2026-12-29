@@ -703,6 +703,80 @@ TEST_CASE("concurrent reads share one token refresh", "[client]") {
   CHECK(read_requests == 2);
 }
 
+TEST_CASE("discarding a pending future does not block", "[client]") {
+  auto mutex     = std::mutex{};
+  auto cv        = std::condition_variable{};
+  auto release   = false;
+  auto started_p = std::promise<void>{};
+  auto done_p    = std::promise<void>{};
+  auto started_f = started_p.get_future();
+  auto done_f    = done_p.get_future().share();
+
+  struct ReleaseGuard {
+    std::mutex&               mutex;
+    std::condition_variable&  cv;
+    bool&                     release;
+    std::shared_future<void>& done;
+
+    ~ReleaseGuard() {
+      {
+        auto _   = std::scoped_lock{mutex};
+        release = true;
+      }
+      cv.notify_all();
+      done.wait();
+    }
+  } release_guard{mutex, cv, release, done_f};
+
+  auto client = gsheetpp::BasicGoogleSheetsClient{
+      gsheetpp::ApiKeyAuth{.api_key = "demo-key"},
+      [&](gsheetpp::detail::HttpRequest const&) -> std::expected<gsheetpp::detail::HttpResponse, gsheetpp::GoogleSheetsError> {
+        started_p.set_value();
+        {
+          auto lock = std::unique_lock{mutex};
+          cv.wait(lock, [&] { return release; });
+        }
+        done_p.set_value();
+        return gsheetpp::detail::HttpResponse{.status_code = 200, .body = R"({"values":[]})"};
+      }};
+
+  auto future = client.read_values_async("spreadsheet-id", "Sheet1!A1:B2");
+  started_f.wait();
+  auto const destroy_start = std::chrono::steady_clock::now();
+  {
+    auto discard = std::move(future);
+  }
+  auto const destroy_elapsed = std::chrono::steady_clock::now() - destroy_start;
+  CHECK(destroy_elapsed < std::chrono::milliseconds{250});
+}
+
+TEST_CASE("async executor bounds concurrent worker threads", "[client]") {
+  auto active     = std::atomic_int{0};
+  auto max_active = std::atomic_int{0};
+  auto client     = gsheetpp::BasicGoogleSheetsClient{
+      gsheetpp::ApiKeyAuth{.api_key = "demo-key"},
+      [&](gsheetpp::detail::HttpRequest const&) -> std::expected<gsheetpp::detail::HttpResponse, gsheetpp::GoogleSheetsError> {
+        auto const current = active.fetch_add(1) + 1;
+        auto       expected = max_active.load();
+        while (current > expected && !max_active.compare_exchange_weak(expected, current)) {
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds{5});
+        active.fetch_sub(1);
+        return gsheetpp::detail::HttpResponse{.status_code = 200, .body = R"({"values":[]})"};
+      }};
+
+  auto futures = std::vector<std::future<std::expected<gsheetpp::ReadValuesResult, gsheetpp::GoogleSheetsError>>>{};
+  futures.reserve(16);
+  for (auto i = 0; i < 16; ++i) {
+    futures.push_back(client.read_values_async("spreadsheet-id", "Sheet1!A1:B2"));
+  }
+  for (auto& future : futures) {
+    auto const result = future.get();
+    REQUIRE(result.has_value());
+  }
+  CHECK(max_active.load() <= 8);
+}
+
 /**
  * @brief 認証方式の切り替えと API key 挙動を検証します。
  */
