@@ -7,7 +7,6 @@
 #include <jwt-cpp/traits/nlohmann-json/defaults.h>
 
 #include <algorithm>
-#include <cctype>
 #include <format>
 #include <tuple>
 
@@ -486,7 +485,11 @@ namespace {
     auto normalized = std::string{};
     normalized.reserve(value.size());
     for (auto const ch : value) {
-      normalized.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(ch))));
+      if (ch >= 'a' && ch <= 'z') {
+        normalized.push_back(static_cast<char>(ch - ('a' - 'A')));
+      } else {
+        normalized.push_back(ch);
+      }
     }
     return normalized;
   }
@@ -615,8 +618,9 @@ namespace {
     out.reserve(out.size() + input.size() * 3);
 
     for (auto const ch : input) {
-      auto const byte = static_cast<unsigned char>(ch);
-      if (std::isalnum(byte) != 0 || ch == '-' || ch == '_' || ch == '.' || ch == '~') {
+      auto const byte           = static_cast<unsigned char>(ch);
+      auto const is_ascii_alnum = (byte >= '0' && byte <= '9') || (byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z');
+      if (is_ascii_alnum || ch == '-' || ch == '_' || ch == '.' || ch == '~') {
         out.push_back(static_cast<char>(ch));
         continue;
       }
