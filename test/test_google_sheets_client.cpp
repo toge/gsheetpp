@@ -1273,6 +1273,29 @@ TEST_CASE("service account retries at most once after repeated 401 responses", "
   CHECK(result.error().message == "still expired");
 }
 
+TEST_CASE("get_used_range_async quotes sheet names for A1 notation", "[client]") {
+  auto seen_urls = std::vector<std::string>{};
+  auto client    = gsheetpp::BasicGoogleSheetsClient{
+      gsheetpp::ApiKeyAuth{.api_key = "demo-key"},
+      [&](gsheetpp::detail::HttpRequest const& request) -> std::expected<gsheetpp::detail::HttpResponse, gsheetpp::GoogleSheetsError> {
+        seen_urls.push_back(request.url);
+        return gsheetpp::detail::HttpResponse{
+            .status_code = 200,
+            .body        = R"({"range":"'Sheet'!A1:B2","majorDimension":"ROWS","values":[]})",
+        };
+      }};
+
+  auto const first = client.get_used_range_async("spreadsheet-id", "Bob's Sheet").get();
+  REQUIRE(first.has_value());
+  REQUIRE(seen_urls.size() == 1);
+  CHECK(seen_urls[0].find("/values/%27Bob%27%27s%20Sheet%27?key=demo-key") != std::string::npos);
+
+  auto const second = client.get_used_range_async("spreadsheet-id", "A1").get();
+  REQUIRE(second.has_value());
+  REQUIRE(seen_urls.size() == 2);
+  CHECK(seen_urls[1].find("/values/%27A1%27?key=demo-key") != std::string::npos);
+}
+
 TEST_CASE("merge_cells_async builds correct batchUpdate request", "[client]") {
   auto const config = gsheetpp::ServiceAccountConfig{
       .client_email = "svc@example.iam.gserviceaccount.com",
