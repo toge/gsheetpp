@@ -585,6 +585,14 @@ TEST_CASE("create_new_spreadsheet_async request body serialization", "[requests]
   CHECK(body->find("\"title\":\"NewSpreadsheet\"") != std::string::npos);
 }
 
+TEST_CASE("parse_create_spreadsheet_response requires spreadsheetId", "[responses]") {
+  auto const parsed = gsheetpp::detail::parse_create_spreadsheet_response(R"({"properties":{"title":"No ID"}})");
+
+  REQUIRE_FALSE(parsed.has_value());
+  CHECK(parsed.error().kind == gsheetpp::GoogleSheetsErrorKind::serialization);
+  CHECK(parsed.error().message == "spreadsheetId is required in create spreadsheet response");
+}
+
 TEST_CASE("create_new_spreadsheet_async successful execution", "[client]") {
   auto const config = gsheetpp::ServiceAccountConfig{
       .client_email = "svc@example.iam.gserviceaccount.com",
