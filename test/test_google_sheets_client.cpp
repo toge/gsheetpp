@@ -124,6 +124,21 @@ TEST_CASE("service account JSON ignores extra Google fields", "[service-account]
   CHECK(parsed->project_id == "demo-project");
 }
 
+TEST_CASE("service account JSON parses a non-null-terminated string_view", "[service-account]") {
+  auto const json = std::string{R"({
+    "client_email":"svc@example.iam.gserviceaccount.com",
+    "private_key":"-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n",
+    "token_uri":"https://oauth2.googleapis.com/token"
+  })"};
+  auto const padded = json + "trailing-data";
+  auto const view   = std::string_view{padded}.substr(0, json.size());
+
+  auto const parsed = gsheetpp::parse_service_account_config(view);
+
+  REQUIRE(parsed.has_value());
+  CHECK(parsed->client_email == "svc@example.iam.gserviceaccount.com");
+}
+
 TEST_CASE("service account JSON requires client_email", "[service-account]") {
   auto const json = R"({
     "private_key":"-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n",

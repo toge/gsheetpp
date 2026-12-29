@@ -452,8 +452,7 @@ template <Authenticator Auth>
  * @return 成功時は SheetMetadata のリスト、失敗時は GoogleSheetsError を返す future です。
  */
 auto BasicGoogleSheetsClient<Auth>::get_sheets_async(std::string_view spreadsheet_id) -> std::future<std::expected<std::vector<SheetMetadata>, GoogleSheetsError>> {
-  auto const spreadsheet = std::string{spreadsheet_id};
-  return run_async([client = *this, spreadsheet]() mutable -> std::expected<std::vector<SheetMetadata>, GoogleSheetsError> {
+  return run_async([client = *this, spreadsheet = std::string{spreadsheet_id}]() mutable -> std::expected<std::vector<SheetMetadata>, GoogleSheetsError> {
     auto url     = detail::build_spreadsheet_url(spreadsheet);
     url          = detail::append_query_parameter(std::move(url), "fields", "sheets(properties(title,sheetId))");
     auto request = detail::HttpRequest{
@@ -499,9 +498,7 @@ template <Authenticator Auth>
  * @return 成功時は ReadValuesResult、失敗時は GoogleSheetsError を返す future です。
  */
 auto BasicGoogleSheetsClient<Auth>::read_values_async(std::string_view spreadsheet_id, std::string_view range) -> std::future<std::expected<ReadValuesResult, GoogleSheetsError>> {
-  auto const spreadsheet = std::string{spreadsheet_id};
-  auto const read_range  = std::string{range};
-  return run_async([client = *this, spreadsheet, read_range]() mutable -> std::expected<ReadValuesResult, GoogleSheetsError> {
+  return run_async([client = *this, spreadsheet = std::string{spreadsheet_id}, read_range = std::string{range}]() mutable -> std::expected<ReadValuesResult, GoogleSheetsError> {
     auto request = detail::HttpRequest{
         .method = "GET",
         .url    = detail::build_values_url(spreadsheet, read_range),
@@ -548,11 +545,9 @@ template <Authenticator Auth>
  */
 auto BasicGoogleSheetsClient<Auth>::write_values_async(std::string_view spreadsheet_id, std::string_view range, std::span<std::vector<std::string> const> data)
     -> std::future<std::expected<WriteValuesResult, GoogleSheetsError>> {
-  auto const spreadsheet = std::string{spreadsheet_id};
-  auto const write_range = std::string{range};
-  auto const values      = std::vector<std::vector<std::string>>{data.begin(), data.end()};
-  return run_async([client = *this, spreadsheet, write_range, values]() mutable -> std::expected<WriteValuesResult, GoogleSheetsError> {
-    auto body = detail::build_write_values_request_body(values);
+  auto body = detail::build_write_values_request_body(data);
+  return run_async([client = *this, spreadsheet = std::string{spreadsheet_id}, write_range = std::string{range}, body = std::move(body)]() mutable
+                   -> std::expected<WriteValuesResult, GoogleSheetsError> {
     if (!body) {
       return std::unexpected{body.error()};
     }
@@ -622,9 +617,7 @@ template <Authenticator Auth>
  * @return 成功時は追加されたシートの SheetMetadata、失敗時は GoogleSheetsError を返す future です。
  */
 auto BasicGoogleSheetsClient<Auth>::add_sheet_async(std::string_view spreadsheet_id, std::string_view title) -> std::future<std::expected<SheetMetadata, GoogleSheetsError>> {
-  auto const spreadsheet = std::string{spreadsheet_id};
-  auto const sheet_title = std::string{title};
-  return run_async([client = *this, spreadsheet, sheet_title]() mutable -> std::expected<SheetMetadata, GoogleSheetsError> {
+  return run_async([client = *this, spreadsheet = std::string{spreadsheet_id}, sheet_title = std::string{title}]() mutable -> std::expected<SheetMetadata, GoogleSheetsError> {
     auto body = detail::build_add_sheet_request_body(sheet_title);
     if (!body) {
       return std::unexpected{body.error()};
@@ -667,9 +660,7 @@ template <Authenticator Auth>
  * @return 成功時は void、失敗時は GoogleSheetsError を返す future です。
  */
 auto BasicGoogleSheetsClient<Auth>::rename_sheet_async(std::string_view spreadsheet_id, int sheet_id, std::string_view new_title) -> std::future<std::expected<void, GoogleSheetsError>> {
-  auto const spreadsheet = std::string{spreadsheet_id};
-  auto const title       = std::string{new_title};
-  return run_async([client = *this, spreadsheet, sheet_id, title]() mutable -> std::expected<void, GoogleSheetsError> {
+  return run_async([client = *this, spreadsheet = std::string{spreadsheet_id}, sheet_id, title = std::string{new_title}]() mutable -> std::expected<void, GoogleSheetsError> {
     auto body = detail::build_rename_sheet_request_body(sheet_id, title);
     if (!body) {
       return std::unexpected{body.error()};
@@ -711,8 +702,7 @@ template <Authenticator Auth>
  * @return 成功時は void、失敗時は GoogleSheetsError を返す future です。
  */
 auto BasicGoogleSheetsClient<Auth>::delete_sheet_async(std::string_view spreadsheet_id, int sheet_id) -> std::future<std::expected<void, GoogleSheetsError>> {
-  auto const spreadsheet = std::string{spreadsheet_id};
-  return run_async([client = *this, spreadsheet, sheet_id]() mutable -> std::expected<void, GoogleSheetsError> {
+  return run_async([client = *this, spreadsheet = std::string{spreadsheet_id}, sheet_id]() mutable -> std::expected<void, GoogleSheetsError> {
     auto body = detail::build_delete_sheet_request_body(sheet_id);
     if (!body) {
       return std::unexpected{body.error()};
@@ -755,8 +745,7 @@ template <Authenticator Auth>
  * @return 成功時は void、失敗時は GoogleSheetsError を返す future です。
  */
 auto BasicGoogleSheetsClient<Auth>::reorder_sheet_async(std::string_view spreadsheet_id, int sheet_id, int new_index) -> std::future<std::expected<void, GoogleSheetsError>> {
-  auto const spreadsheet = std::string{spreadsheet_id};
-  return run_async([client = *this, spreadsheet, sheet_id, new_index]() mutable -> std::expected<void, GoogleSheetsError> {
+  return run_async([client = *this, spreadsheet = std::string{spreadsheet_id}, sheet_id, new_index]() mutable -> std::expected<void, GoogleSheetsError> {
     auto body = detail::build_reorder_sheet_request_body(sheet_id, new_index);
     if (!body) {
       return std::unexpected{body.error()};
@@ -800,8 +789,7 @@ template <Authenticator Auth>
  */
 auto BasicGoogleSheetsClient<Auth>::update_cell_format_async(std::string_view spreadsheet_id, GridRange const& range, CellFormat const& format)
     -> std::future<std::expected<void, GoogleSheetsError>> {
-  auto const spreadsheet = std::string{spreadsheet_id};
-  return run_async([client = *this, spreadsheet, range, format]() mutable -> std::expected<void, GoogleSheetsError> {
+  return run_async([client = *this, spreadsheet = std::string{spreadsheet_id}, range, format]() mutable -> std::expected<void, GoogleSheetsError> {
     auto body = detail::build_update_cell_format_request_body(range, format);
     if (!body) {
       return std::unexpected{body.error()};
@@ -845,8 +833,7 @@ template <Authenticator Auth>
  */
 auto BasicGoogleSheetsClient<Auth>::set_text_style_async(std::string_view spreadsheet_id, GridRange const& range, TextStyle const& style)
     -> std::future<std::expected<void, GoogleSheetsError>> {
-  auto const spreadsheet = std::string{spreadsheet_id};
-  return run_async([client = *this, spreadsheet, range, style]() mutable -> std::expected<void, GoogleSheetsError> {
+  return run_async([client = *this, spreadsheet = std::string{spreadsheet_id}, range, style]() mutable -> std::expected<void, GoogleSheetsError> {
     auto body = detail::build_set_text_style_request_body(range, style);
     if (!body) {
       return std::unexpected{body.error()};
@@ -894,8 +881,7 @@ auto BasicGoogleSheetsClient<Auth>::set_cell_alignment_async(
     GridRange const& range,
     HorizontalAlign horizontal,
     VerticalAlign vertical) -> std::future<std::expected<void, GoogleSheetsError>> {
-  auto const spreadsheet = std::string{spreadsheet_id};
-  return run_async([client = *this, spreadsheet, range, horizontal, vertical]() mutable -> std::expected<void, GoogleSheetsError> {
+  return run_async([client = *this, spreadsheet = std::string{spreadsheet_id}, range, horizontal, vertical]() mutable -> std::expected<void, GoogleSheetsError> {
     auto body = detail::build_set_cell_alignment_request_body(range, horizontal, vertical);
     if (!body) {
       return std::unexpected{body.error()};
@@ -943,11 +929,8 @@ auto BasicGoogleSheetsClient<Auth>::set_cell_alignment_async(
     GridRange const& range,
     std::string_view horizontal,
     std::string_view vertical) -> std::future<std::expected<void, GoogleSheetsError>> {
-  auto const spreadsheet      = std::string{spreadsheet_id};
-  auto const horizontal_value = std::string{horizontal};
-  auto const vertical_value   = std::string{vertical};
   return run_async(
-      [client = *this, spreadsheet, range, horizontal_value, vertical_value]() mutable -> std::expected<void, GoogleSheetsError> {
+      [client = *this, spreadsheet = std::string{spreadsheet_id}, range, horizontal_value = std::string{horizontal}, vertical_value = std::string{vertical}]() mutable -> std::expected<void, GoogleSheetsError> {
         auto body = detail::build_set_cell_alignment_request_body(range, horizontal_value, vertical_value);
         if (!body) {
           return std::unexpected{body.error()};
@@ -992,8 +975,7 @@ template <Authenticator Auth>
  */
 auto BasicGoogleSheetsClient<Auth>::freeze_panes_async(std::string_view spreadsheet_id, int sheet_id, int frozen_row_count, int frozen_column_count)
     -> std::future<std::expected<void, GoogleSheetsError>> {
-  auto const spreadsheet = std::string{spreadsheet_id};
-  return run_async([client = *this, spreadsheet, sheet_id, frozen_row_count, frozen_column_count]() mutable -> std::expected<void, GoogleSheetsError> {
+  return run_async([client = *this, spreadsheet = std::string{spreadsheet_id}, sheet_id, frozen_row_count, frozen_column_count]() mutable -> std::expected<void, GoogleSheetsError> {
     auto body = detail::build_freeze_panes_request_body(sheet_id, frozen_row_count, frozen_column_count);
     if (!body) {
       return std::unexpected{body.error()};
@@ -1036,8 +1018,7 @@ template <Authenticator Auth>
  */
 auto BasicGoogleSheetsClient<Auth>::add_over_grid_image_async(std::string_view spreadsheet_id, OverGridImage const& image)
     -> std::future<std::expected<void, GoogleSheetsError>> {
-  auto const spreadsheet = std::string{spreadsheet_id};
-  return run_async([client = *this, spreadsheet, image]() mutable -> std::expected<void, GoogleSheetsError> {
+  return run_async([client = *this, spreadsheet = std::string{spreadsheet_id}, image]() mutable -> std::expected<void, GoogleSheetsError> {
     auto body = detail::build_add_over_grid_image_request_body(image);
     if (!body) {
       return std::unexpected{body.error()};
@@ -1081,8 +1062,7 @@ template <Authenticator Auth>
  */
 auto BasicGoogleSheetsClient<Auth>::merge_cells_async(std::string_view spreadsheet_id, GridRange const& range, MergeType type)
     -> std::future<std::expected<void, GoogleSheetsError>> {
-  auto const spreadsheet = std::string{spreadsheet_id};
-  return run_async([client = *this, spreadsheet, range, type]() mutable -> std::expected<void, GoogleSheetsError> {
+  return run_async([client = *this, spreadsheet = std::string{spreadsheet_id}, range, type]() mutable -> std::expected<void, GoogleSheetsError> {
     auto body = detail::build_merge_cells_request_body(range, type);
     if (!body) {
       return std::unexpected{body.error()};
@@ -1125,8 +1105,7 @@ template <Authenticator Auth>
  */
 auto BasicGoogleSheetsClient<Auth>::unmerge_cells_async(std::string_view spreadsheet_id, GridRange const& range)
     -> std::future<std::expected<void, GoogleSheetsError>> {
-  auto const spreadsheet = std::string{spreadsheet_id};
-  return run_async([client = *this, spreadsheet, range]() mutable -> std::expected<void, GoogleSheetsError> {
+  return run_async([client = *this, spreadsheet = std::string{spreadsheet_id}, range]() mutable -> std::expected<void, GoogleSheetsError> {
     auto body = detail::build_unmerge_cells_request_body(range);
     if (!body) {
       return std::unexpected{body.error()};
@@ -1167,8 +1146,7 @@ template <Authenticator Auth>
  * @return 成功時は作成されたスプレッドシートの ID、失敗時は GoogleSheetsError を返す future です。
  */
 auto BasicGoogleSheetsClient<Auth>::create_new_spreadsheet_async(std::string_view title) -> std::future<std::expected<std::string, GoogleSheetsError>> {
-  auto const spreadsheet_title = std::string{title};
-  return run_async([client = *this, spreadsheet_title]() mutable -> std::expected<std::string, GoogleSheetsError> {
+  return run_async([client = *this, spreadsheet_title = std::string{title}]() mutable -> std::expected<std::string, GoogleSheetsError> {
     auto body = detail::build_create_spreadsheet_request_body(spreadsheet_title);
     if (!body) {
       return std::unexpected{body.error()};

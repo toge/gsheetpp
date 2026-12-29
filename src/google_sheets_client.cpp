@@ -455,6 +455,7 @@ namespace {
    * @brief Google の応答 JSON に未知キーが含まれても失敗させない設定です。
    */
   auto constexpr ignore_unknown_keys_opts = glz::opts{
+      .null_terminated       = false,
       .error_on_unknown_keys = false,
   };
 
@@ -597,9 +598,8 @@ namespace {
    * @return 成功時は T、失敗時は GoogleSheetsError です。
    */
   auto parse_json(std::string_view json, std::string_view message) -> std::expected<T, GoogleSheetsError> {
-    auto       value       = T{};
-    auto const json_buffer = std::string{json};
-    if (auto const ec = glz::read<ignore_unknown_keys_opts>(value, json_buffer)) {
+    auto value = T{};
+    if (auto const ec = glz::read<ignore_unknown_keys_opts>(value, json)) {
       return std::unexpected{make_parse_error(message)};
     }
     return value;
