@@ -7,30 +7,19 @@ project(gsheetpp
 option(BUILD_TEST "Build tests" ON)
 option(BUILD_EXAMPLE "Build examples" ON)
 
-include(CheckIPOSupported)
-
-if (CMAKE_COMPILER_IS_GNUCXX)
-  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Wextra -pedantic -g3 -O3 -march=native")
-endif ()
-
+set(GSHEETPP_WARNINGS)
+set(GSHEETPP_COMPILE_DEFINITIONS)
 if (MSVC)
-  if (CMAKE_CXX_FLAGS MATCHES "/W[0-4]")
-    string(REGEX REPLACE "/W[0-4]" "/W4" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
-  else ()
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /W4")
-  endif ()
-  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /Ox")
-  add_compile_definitions(NOMINMAX)
+  set(GSHEETPP_WARNINGS /W4)
+  set(GSHEETPP_COMPILE_DEFINITIONS NOMINMAX)
+elseif (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  set(GSHEETPP_WARNINGS -Wall -Wextra -pedantic)
 endif ()
 
 option(STATIC "static binary" OFF)
+set(GSHEETPP_STATIC_LINK_OPTIONS)
 if (CMAKE_COMPILER_IS_GNUCXX AND STATIC)
-  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -static -static-libstdc++ -static-libgcc")
-endif ()
-
-check_ipo_supported(RESULT ipo_supported OUTPUT ipo_error)
-if (ipo_supported)
-  set(CMAKE_INTERPROCEDURAL_OPTIMIZATION TRUE)
+  set(GSHEETPP_STATIC_LINK_OPTIONS -static -static-libstdc++ -static-libgcc)
 endif ()
 
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -47,10 +36,12 @@ add_library(gsheetpp)
 add_library(gsheetpp::gsheetpp ALIAS gsheetpp)
 target_sources(gsheetpp
   PRIVATE
-    ${CMAKE_SOURCE_DIR}/src/google_sheets_client.cpp
-    ${CMAKE_SOURCE_DIR}/src/http_client.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/google_sheets_client.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/http_client.cpp
 )
 target_compile_features(gsheetpp PUBLIC cxx_std_23)
+target_compile_options(gsheetpp PRIVATE ${GSHEETPP_WARNINGS})
+target_compile_definitions(gsheetpp PRIVATE ${GSHEETPP_COMPILE_DEFINITIONS})
 target_include_directories(gsheetpp
   PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -59,7 +50,7 @@ target_include_directories(gsheetpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 target_link_libraries(gsheetpp
-  PUBLIC
+  PRIVATE
     CURL::libcurl
     OpenSSL::SSL
     OpenSSL::Crypto
@@ -108,13 +99,19 @@ install(FILES
 )
 
 if(BUILD_EXAMPLE)
-  add_executable(gsheetpp_example ${CMAKE_SOURCE_DIR}/examples/main.cpp)
-  target_link_libraries(gsheetpp_example PRIVATE gsheetpp)
+  add_executable(gsheetpp_example ${CMAKE_CURRENT_SOURCE_DIR}/examples/main.cpp)
+  target_link_libraries(gsheetpp_example PRIVATE gsheetpp glaze::glaze)
   target_compile_features(gsheetpp_example PRIVATE cxx_std_23)
+  target_compile_options(gsheetpp_example PRIVATE ${GSHEETPP_WARNINGS})
+  target_compile_definitions(gsheetpp_example PRIVATE ${GSHEETPP_COMPILE_DEFINITIONS})
+  target_link_options(gsheetpp_example PRIVATE ${GSHEETPP_STATIC_LINK_OPTIONS})
 
-  add_executable(gsheetpp_oauth_sample ${CMAKE_SOURCE_DIR}/examples/oauth_sample.cpp)
-  target_link_libraries(gsheetpp_oauth_sample PRIVATE gsheetpp)
+  add_executable(gsheetpp_oauth_sample ${CMAKE_CURRENT_SOURCE_DIR}/examples/oauth_sample.cpp)
+  target_link_libraries(gsheetpp_oauth_sample PRIVATE gsheetpp glaze::glaze)
   target_compile_features(gsheetpp_oauth_sample PRIVATE cxx_std_23)
+  target_compile_options(gsheetpp_oauth_sample PRIVATE ${GSHEETPP_WARNINGS})
+  target_compile_definitions(gsheetpp_oauth_sample PRIVATE ${GSHEETPP_COMPILE_DEFINITIONS})
+  target_link_options(gsheetpp_oauth_sample PRIVATE ${GSHEETPP_STATIC_LINK_OPTIONS})
 endif()
 
 if(BUILD_TEST)
