@@ -1109,6 +1109,19 @@ namespace detail {
   }
 
   /**
+   * @brief HTTP 4xx/5xx 応答を GoogleSheetsError へ変換します。
+   * @param response 失敗した HTTP 応答です。
+   * @return Google API エラー形式なら api_response、それ以外は http エラーです。
+   */
+  auto make_api_response_error(HttpResponse const& response) -> GoogleSheetsError {
+    auto api_error = parse_api_error_response(response.body);
+    if (!api_error) {
+      return make_http_error(GoogleSheetsErrorKind::http, "google sheets request failed", response.status_code, response.body);
+    }
+    return make_http_error(GoogleSheetsErrorKind::api_response, api_error->empty() ? "google api request failed" : *api_error, response.status_code, response.body);
+  }
+
+  /**
    * @brief サービスアカウント認証用 JWT assertion を生成します。
    * @param config サービスアカウント設定です。
    * @param issued_at iat / exp の基準時刻です。
