@@ -315,7 +315,7 @@ class BasicGoogleSheetsClient {
   /**
    * @brief デストラクタを PIMPL 完全型が見える場所で default 定義します。
    *
-   * ヘッダ上で std::unique_ptr<Impl> の所有権解放を成立させるために、
+   * ヘッダ上で std::shared_ptr<Impl> の解放を成立させるために、
    * デストラクタをここで宣言だけ行い google_sheets_client_impl.hpp 内で
    * 定義します。
    */
@@ -545,7 +545,7 @@ class BasicGoogleSheetsClient {
    */
   struct Impl;
 
-  std::unique_ptr<Impl> impl_;  ///< 内部実装ハンドルです。
+  std::shared_ptr<Impl> impl_;  ///< 内部実装ハンドルです。
 };
 
 using GoogleSheetsClient = BasicGoogleSheetsClient<ServiceAccountConfig>;
