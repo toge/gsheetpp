@@ -806,13 +806,15 @@ namespace {
     if (auth.token_uri.empty()) {
       return std::unexpected{make_configuration_error("token_uri is required")};
     }
-    if (auth.current_refresh_token().empty() && auth.authorization_code.empty()) {
+    auto const refresh_token      = auth.current_refresh_token();
+    auto const authorization_code = auth.current_authorization_code();
+    if (refresh_token.empty() && authorization_code.empty()) {
       return std::unexpected{GoogleSheetsError{
           .kind    = GoogleSheetsErrorKind::authentication,
           .message = "user OAuth2 requires a refresh token or authorization code",
       }};
     }
-    if (auth.current_refresh_token().empty() && auth.redirect_uri.empty()) {
+    if (refresh_token.empty() && auth.redirect_uri.empty()) {
       return std::unexpected{make_configuration_error("redirect_uri is required for authorization_code exchange")};
     }
     return {};
@@ -850,13 +852,14 @@ namespace {
       auth.set_refresh_token(refresh_token_snapshot);
     }
 
-    auto request_body = std::string{};
+    auto       request_body = std::string{};
+    auto const authorization_code = auth.current_authorization_code();
     // まず refresh token を優先し、なければ初回 bootstrap として authorization code を使います。
     if (!refresh_token_snapshot.empty()) {
       request_body = detail::build_oauth_refresh_request_body(auth, refresh_token_snapshot);
-    } else if (!force_refresh_only && !auth.authorization_code.empty()) {
+    } else if (!force_refresh_only && !authorization_code.empty()) {
       used_authorization_code = true;
-      request_body            = detail::build_oauth_authorization_code_request_body(auth);
+      request_body            = detail::build_oauth_authorization_code_request_body(auth, authorization_code);
     } else {
       return std::unexpected{GoogleSheetsError{
           .kind    = GoogleSheetsErrorKind::authentication,
@@ -894,7 +897,7 @@ namespace {
       auth.set_refresh_token(*latest_refresh_token);
     }
     if (used_authorization_code) {
-      auth.authorization_code.clear();
+      auth.clear_authorization_code();
     }
 
     auto const issued_at = now_or_default(clock);
@@ -1141,9 +1144,9 @@ namespace detail {
    * @param auth OAuth2 認証設定です。
    * @return application/x-www-form-urlencoded 本文です。
    */
-  auto build_oauth_authorization_code_request_body(UserOAuth2Auth const& auth) -> std::string {
+  auto build_oauth_authorization_code_request_body(UserOAuth2Auth const& auth, std::string_view authorization_code) -> std::string {
     return std::format("client_id={}&client_secret={}&redirect_uri={}&code={}&grant_type=authorization_code", percent_encode(auth.client_id), percent_encode(auth.client_secret),
-                       percent_encode(auth.redirect_uri), percent_encode(auth.authorization_code));
+                       percent_encode(auth.redirect_uri), percent_encode(authorization_code));
   }
 
   /**

@@ -99,9 +99,10 @@ namespace detail {
   /**
    * @brief authorization code 交換用のフォーム本文を組み立てます。
    * @param auth OAuth2 認証設定です。
+   * @param authorization_code 使用する認可コードです。
    * @return application/x-www-form-urlencoded 形式本文です。
    */
-  auto build_oauth_authorization_code_request_body(UserOAuth2Auth const& auth) -> std::string;
+  auto build_oauth_authorization_code_request_body(UserOAuth2Auth const& auth, std::string_view authorization_code) -> std::string;
 
   /**
    * @brief refresh token 交換用のフォーム本文を組み立てます。
