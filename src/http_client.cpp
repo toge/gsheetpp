@@ -10,9 +10,9 @@
  *
  * 設計ノート:
  *   - libcurl の curl_easy_* 関数群はハンドル単位で非スレッドセーフです。
- *     そのため本実装ではリクエストごとに新しい easy handle を確保し、
- *     使い終わったら必ず cleanup します。これにより複数スレッドから同時に
- *     transport を呼び出しても race を起こしません。
+ *     そのため本実装ではスレッドローカルの easy handle を `curl_easy_reset()` で
+ *     再利用し、Keep-Alive / TLS セッションなどの接続キャッシュを維持します。
+ *     スレッドをまたいでハンドルを共有しないため race も起こしません。
  *   - ボディは CURLOPT_COPYPOSTFIELDS を使って libcurl 側に複製させています。
  *     これによりリクエスト送信が完了するまで呼び出し側の body 文字列を
  *     生存させておく必要がなく、401 retry 時のように元の body 文字列を
@@ -54,48 +54,97 @@ namespace {
   }
 
   /**
-   * @brief 1 回のリクエストで必要となる libcurl リソースを RAII で管理します。
-   *
-   * curl_easy_init の戻り値と curl_slist を対にして保持し、デストラクタで
-   * 漏れなく解放します。例外安全のために用意しています。
+   * @brief スレッドごとに再利用する libcurl easy handle を RAII で管理します。
    */
-  class EasyRequestHandle {
+  class ThreadLocalCurlHandle {
 public:
-    EasyRequestHandle() = default;
+    ThreadLocalCurlHandle() = default;
 
-    EasyRequestHandle(EasyRequestHandle const&)                    = delete;
-    auto operator=(EasyRequestHandle const&) -> EasyRequestHandle& = delete;
-    EasyRequestHandle(EasyRequestHandle&&)                         = delete;
-    auto operator=(EasyRequestHandle&&) -> EasyRequestHandle&      = delete;
+    ThreadLocalCurlHandle(ThreadLocalCurlHandle const&)                    = delete;
+    auto operator=(ThreadLocalCurlHandle const&) -> ThreadLocalCurlHandle& = delete;
+    ThreadLocalCurlHandle(ThreadLocalCurlHandle&&)                         = delete;
+    auto operator=(ThreadLocalCurlHandle&&) -> ThreadLocalCurlHandle&      = delete;
 
-    ~EasyRequestHandle() {
-      if (header_list_ != nullptr) {
-        curl_slist_free_all(header_list_);
-      }
+    ~ThreadLocalCurlHandle() {
       if (curl_ != nullptr) {
         curl_easy_cleanup(curl_);
       }
     }
 
-    auto init() -> bool {
-      curl_ = curl_easy_init();
-      return curl_ != nullptr;
+    auto get() -> CURL* {
+      if (curl_ == nullptr) {
+        curl_ = curl_easy_init();
+      }
+      return curl_;
     }
 
-    auto curl() -> CURL* { return curl_; }
-    auto append_header(char const* header_line) -> bool {
-      auto* updated = curl_slist_append(header_list_, header_line);
+    auto reset() -> void {
+      if (curl_ != nullptr) {
+        curl_easy_reset(curl_);
+      }
+    }
+
+private:
+    CURL* curl_{nullptr};
+  };
+
+  /**
+   * @brief 現在スレッドの easy handle を返します。
+   * @return スレッドローカルな libcurl easy handle です。
+   */
+  auto current_thread_curl_handle() -> ThreadLocalCurlHandle& {
+    thread_local auto handle = ThreadLocalCurlHandle{};
+    return handle;
+  }
+
+  /**
+   * @brief 関数終了時に easy handle のリクエスト固有設定をリセットします。
+   */
+  class HandleResetGuard {
+public:
+    explicit HandleResetGuard(ThreadLocalCurlHandle& handle) : handle_{handle} {}
+    ~HandleResetGuard() { handle_.reset(); }
+
+    HandleResetGuard(HandleResetGuard const&)                    = delete;
+    auto operator=(HandleResetGuard const&) -> HandleResetGuard& = delete;
+    HandleResetGuard(HandleResetGuard&&)                         = delete;
+    auto operator=(HandleResetGuard&&) -> HandleResetGuard&      = delete;
+
+private:
+    ThreadLocalCurlHandle& handle_;
+  };
+
+  /**
+   * @brief 1 回のリクエスト用のヘッダーリストを RAII で管理します。
+   */
+  class HeaderList {
+public:
+    HeaderList() = default;
+
+    HeaderList(HeaderList const&)                    = delete;
+    auto operator=(HeaderList const&) -> HeaderList& = delete;
+    HeaderList(HeaderList&&)                         = delete;
+    auto operator=(HeaderList&&) -> HeaderList&      = delete;
+
+    ~HeaderList() {
+      if (headers_ != nullptr) {
+        curl_slist_free_all(headers_);
+      }
+    }
+
+    auto append(char const* header_line) -> bool {
+      auto* updated = curl_slist_append(headers_, header_line);
       if (updated == nullptr) {
         return false;
       }
-      header_list_ = updated;
+      headers_ = updated;
       return true;
     }
-    auto headers() -> curl_slist* { return header_list_; }
+
+    auto get() -> curl_slist* { return headers_; }
 
 private:
-    CURL*      curl_{nullptr};
-    curl_slist* header_list_{nullptr};
+    curl_slist* headers_{nullptr};
   };
 
 }  // namespace
@@ -113,20 +162,23 @@ auto perform_http_request(detail::HttpRequest const& request) -> std::expected<d
     }};
   }
 
-  auto handle = EasyRequestHandle{};
-  if (!handle.init()) {
+  auto& handle = current_thread_curl_handle();
+  auto* curl   = handle.get();
+  if (curl == nullptr) {
     return std::unexpected{GoogleSheetsError{
         .kind    = GoogleSheetsErrorKind::network,
         .message = "failed to initialize curl",
     }};
   }
-  auto* curl = handle.curl();
+  handle.reset();
+  auto const reset_guard = HandleResetGuard{handle};
 
   auto response = detail::HttpResponse{};
 
   // 呼び出し側が組み立てたヘッダー列を、そのまま libcurl の slist に移します。
+  auto headers = HeaderList{};
   for (auto const& header : request.headers) {
-    if (!handle.append_header(header.c_str())) {
+    if (!headers.append(header.c_str())) {
       return std::unexpected{GoogleSheetsError{
           .kind    = GoogleSheetsErrorKind::network,
           .message = "failed to append request header",
@@ -140,7 +192,7 @@ auto perform_http_request(detail::HttpRequest const& request) -> std::expected<d
   curl_easy_setopt(curl, CURLOPT_URL, request.url.c_str());
   curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, CONNECT_TIMEOUT_SECONDS);
   curl_easy_setopt(curl, CURLOPT_TIMEOUT, TOTAL_TIMEOUT_SECONDS);
-  curl_easy_setopt(curl, CURLOPT_HTTPHEADER, handle.headers());
+  curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers.get());
   curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_callback);
   curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response.body);
   curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
