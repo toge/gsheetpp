@@ -589,7 +589,16 @@ template <Authenticator Auth>
  * @return 成功時は ReadValuesResult、失敗時は GoogleSheetsError を返す future です。
  */
 auto BasicGoogleSheetsClient<Auth>::get_used_range_async(std::string_view spreadsheet_id, std::string_view sheet_name) -> std::future<std::expected<ReadValuesResult, GoogleSheetsError>> {
-  return read_values_async(spreadsheet_id, sheet_name);
+  auto quoted = std::string{"'"};
+  quoted.reserve(sheet_name.size() + 2);
+  for (auto const ch : sheet_name) {
+    quoted += ch;
+    if (ch == '\'') {
+      quoted += '\'';
+    }
+  }
+  quoted += '\'';
+  return read_values_async(spreadsheet_id, quoted);
 }
 
 template <Authenticator Auth>
