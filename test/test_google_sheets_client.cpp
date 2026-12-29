@@ -420,6 +420,13 @@ TEST_CASE("values URL percent-encodes spreadsheet id and range", "[requests]") {
   CHECK(url == "https://sheets.googleapis.com/v4/spreadsheets/spreadsheet%2Fid/values/Sheet1%21A1%3AB2?valueInputOption=RAW");
 }
 
+TEST_CASE("values URL percent-encodes non-ASCII bytes", "[requests]") {
+  auto const url = gsheetpp::detail::build_values_url("spreadsheet-id", "\xE3\x82\xB7\xE3\x83\xBC\xE3\x83\x88"
+                                                                      "1!A1");
+
+  CHECK(url == "https://sheets.googleapis.com/v4/spreadsheets/spreadsheet-id/values/%E3%82%B7%E3%83%BC%E3%83%881%21A1");
+}
+
 TEST_CASE("append query parameter percent-encodes key and value", "[requests]") {
   auto const url = gsheetpp::detail::append_query_parameter("https://example.com/path?existing=1", "api key", "value with space");
 
