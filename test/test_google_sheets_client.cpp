@@ -97,6 +97,7 @@ TEST_CASE("service account JSON is parsed into config", "[service-account]") {
   REQUIRE(parsed.has_value());
   CHECK(parsed->client_email == "svc@example.iam.gserviceaccount.com");
   CHECK(parsed->token_uri == "https://oauth2.googleapis.com/token");
+  CHECK(parsed->scopes == std::vector<std::string>{"https://www.googleapis.com/auth/spreadsheets"});
 }
 
 TEST_CASE("service account JSON ignores extra Google fields", "[service-account]") {
@@ -334,6 +335,44 @@ TEST_CASE("jwt assertion contains required claims", "[jwt]") {
   CHECK(decoded.get_audience().contains(config.token_uri));
   CHECK(decoded.get_issued_at().time_since_epoch() == issued_at.time_since_epoch());
   CHECK(decoded.get_expires_at().time_since_epoch() == (issued_at + std::chrono::hours{1}).time_since_epoch());
+}
+
+TEST_CASE("jwt assertion joins configured service account scopes", "[jwt]") {
+  auto const config = gsheetpp::ServiceAccountConfig{
+      .client_email = "svc@example.iam.gserviceaccount.com",
+      .private_key  = make_test_private_key(),
+      .token_uri    = "https://oauth2.googleapis.com/token",
+      .project_id   = "demo-project",
+      .scopes       = {"https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive.readonly"},
+  };
+  auto const issued_at = std::chrono::system_clock::from_time_t(1'700'000'000);
+
+  auto const jwt_token = gsheetpp::detail::build_jwt_assertion(config, issued_at);
+
+  REQUIRE(jwt_token.has_value());
+  auto const decoded = jwt::decode(jwt_token.value());
+  CHECK(decoded.get_payload_claim("scope").as_string() == "https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.readonly");
+}
+
+TEST_CASE("jwt assertion skips blank scopes and falls back when none remain", "[jwt]") {
+  auto const issued_at = std::chrono::system_clock::from_time_t(1'700'000'000);
+  auto const base      = gsheetpp::ServiceAccountConfig{
+      .client_email = "svc@example.iam.gserviceaccount.com",
+      .private_key  = make_test_private_key(),
+      .token_uri    = "https://oauth2.googleapis.com/token",
+  };
+
+  auto with_blank = base;
+  with_blank.scopes = {"", "   ", "https://www.googleapis.com/auth/drive.readonly"};
+  auto const token_with_blank = gsheetpp::detail::build_jwt_assertion(with_blank, issued_at);
+  REQUIRE(token_with_blank.has_value());
+  CHECK(jwt::decode(*token_with_blank).get_payload_claim("scope").as_string() == "https://www.googleapis.com/auth/drive.readonly");
+
+  auto empty = base;
+  empty.scopes.clear();
+  auto const token_empty = gsheetpp::detail::build_jwt_assertion(empty, issued_at);
+  REQUIRE(token_empty.has_value());
+  CHECK(jwt::decode(*token_empty).get_payload_claim("scope").as_string() == "https://www.googleapis.com/auth/spreadsheets");
 }
 
 TEST_CASE("token request body includes JWT bearer grant type", "[requests]") {

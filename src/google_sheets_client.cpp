@@ -6,6 +6,7 @@
 #include <glaze/glaze.hpp>
 #include <jwt-cpp/traits/nlohmann-json/defaults.h>
 
+#include <algorithm>
 #include <cctype>
 #include <format>
 #include <tuple>
@@ -1109,14 +1110,30 @@ namespace detail {
    */
   auto build_jwt_assertion(ServiceAccountConfig const& config, std::chrono::system_clock::time_point issued_at) -> std::expected<std::string, GoogleSheetsError> {
     try {
-      // Google Sheets API の service account フローに必要な固定 scope を claim に載せます。
+      auto scope = std::string{};
+      for (auto const& item : config.scopes) {
+        auto const is_blank = std::all_of(item.begin(), item.end(), [](char ch) {
+          return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '\f' || ch == '\v';
+        });
+        if (is_blank) {
+          continue;
+        }
+        if (!scope.empty()) {
+          scope += ' ';
+        }
+        scope += item;
+      }
+      if (scope.empty()) {
+        scope = "https://www.googleapis.com/auth/spreadsheets";
+      }
+
       auto const token = jwt::create()
                              .set_type("JWT")
                              .set_issuer(config.client_email)
                              .set_audience(config.token_uri)
                              .set_issued_at(issued_at)
                              .set_expires_at(issued_at + std::chrono::hours{1})
-                             .set_payload_claim("scope", jwt::claim(std::string{"https://www.googleapis.com/auth/spreadsheets"}))
+                             .set_payload_claim("scope", jwt::claim(std::move(scope)))
                              .sign(jwt::algorithm::rs256("", config.private_key));
       return token;
     } catch (std::exception const& ex) {

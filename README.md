@@ -287,6 +287,7 @@ auto read_result = client.read_values_async("spreadsheet-id", "Sheet1!A1:B10").g
 ```
 
 対象シートはサービスアカウントのメールアドレスに共有されている必要があります。
+`fetch_root_spreadsheets_async()` をサービスアカウントで使う場合は、`ServiceAccountConfig::scopes` に `https://www.googleapis.com/auth/drive.readonly` などの Drive API スコープを追加してください。
 
 ### User OAuth2
 
@@ -342,6 +343,7 @@ Google Sheets API 本体の camelCase / camelCase フィールドとの対応は
 | `ServiceAccountConfig::private_key`  | `private_key`              | サービスアカウント |
 | `ServiceAccountConfig::token_uri`    | `token_uri`                | サービスアカウント |
 | `ServiceAccountConfig::project_id`   | `project_id`               | サービスアカウント |
+| `ServiceAccountConfig::scopes`       | `scope` (JWT)              | サービスアカウント |
 | `UserOAuth2Auth::client_id`          | `client_id`                | OAuth2             |
 | `UserOAuth2Auth::client_secret`      | `client_secret`            | OAuth2             |
 | `UserOAuth2Auth::token_uri`          | `token_uri`                | OAuth2             |

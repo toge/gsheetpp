@@ -45,10 +45,11 @@ struct ApiKeyAuth {
  * @brief サービスアカウント認証に必要な設定です。
  */
 struct ServiceAccountConfig {
-  std::string client_email{};  ///< サービスアカウントのメールアドレスです。
-  std::string private_key{};   ///< JWT 署名に使う PEM 形式秘密鍵です。
-  std::string token_uri{};     ///< アクセストークン取得先のエンドポイントです。
-  std::string project_id{};    ///< 付随情報として保持する GCP プロジェクト ID です。
+  std::string              client_email{};  ///< サービスアカウントのメールアドレスです。
+  std::string              private_key{};   ///< JWT 署名に使う PEM 形式秘密鍵です。
+  std::string              token_uri{};     ///< アクセストークン取得先のエンドポイントです。
+  std::string              project_id{};    ///< 付随情報として保持する GCP プロジェクト ID です。
+  std::vector<std::string> scopes{"https://www.googleapis.com/auth/spreadsheets"};  ///< JWT に付与する OAuth2 スコープ一覧です。
 };
 
 using ServiceAccountAuth = ServiceAccountConfig;
@@ -451,6 +452,7 @@ class BasicGoogleSheetsClient {
 
   /**
    * @brief マイドライブのルート直下にあるスプレッドシートを一覧取得します。
+   * @note サービスアカウント認証では Drive API のスコープを ServiceAccountConfig::scopes に設定する必要があります。
    * @return 成功時は DriveFile のリスト、失敗時は GoogleSheetsError を返す future です。
    */
   auto fetch_root_spreadsheets_async() -> std::future<std::expected<std::vector<DriveFile>, GoogleSheetsError>>;
