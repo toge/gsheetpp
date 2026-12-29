@@ -308,6 +308,18 @@ namespace detail {
   auto force_refresh_token(UserOAuth2Auth& auth, std::shared_ptr<ClientSharedState> const& shared_state, TransportFunction const& transport, ClockFunction const& clock,
                            std::string_view failed_access_token) -> std::expected<TokenInfo, GoogleSheetsError>;
 
+  /**
+   * @brief サービスアカウントの失効済みアクセストークンを前提に強制再取得を行います。
+   * @param auth サービスアカウント設定です。
+   * @param shared_state 共有トークン状態です。
+   * @param transport HTTP 実行関数です。
+   * @param clock 現在時刻取得関数です。
+   * @param failed_access_token 401 を返したアクセストークンです。
+   * @return 成功時は新しい TokenInfo、失敗時は GoogleSheetsError です。
+   */
+  auto force_refresh_token(ServiceAccountConfig const& auth, std::shared_ptr<ClientSharedState> const& shared_state, TransportFunction const& transport, ClockFunction const& clock,
+                           std::string_view failed_access_token) -> std::expected<TokenInfo, GoogleSheetsError>;
+
 }  // namespace detail
 
 /**
@@ -1261,7 +1273,7 @@ auto BasicGoogleSheetsClient<Auth>::prepare_request(detail::HttpRequest& request
 
 template <Authenticator Auth>
 /**
- * @brief HTTP リクエストを実行し、User OAuth2 のみ 401 時に 1 回だけ再試行します。
+ * @brief HTTP リクエストを実行し、User OAuth2 / ServiceAccountConfig は 401 時に 1 回だけ再試行します。
  * @param request 実行対象の HTTP リクエストです。
  * @param retry_on_unauthorized 401 再試行を許可するかどうかです。
  * @return 成功時は HttpResponse、失敗時は GoogleSheetsError です。
@@ -1282,7 +1294,7 @@ auto BasicGoogleSheetsClient<Auth>::execute_request(detail::HttpRequest request,
     return std::unexpected{response.error()};
   }
 
-  if constexpr (std::same_as<Auth, UserOAuth2Auth>) {
+  if constexpr (std::same_as<Auth, UserOAuth2Auth> || std::same_as<Auth, ServiceAccountConfig>) {
     if (retry_on_unauthorized && response->status_code == 401) {
       // 失効したアクセストークンを控えておくことで、他スレッドが先に refresh 済みかどうかを判断できます。
       auto constexpr authorization_bearer_prefix = std::string_view{"Authorization: Bearer "};

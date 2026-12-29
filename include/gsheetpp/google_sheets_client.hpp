@@ -251,7 +251,7 @@ class BasicGoogleSheetsClient;
  *   - set_authenticator / authenticator() は内部状態を変更するため、
  *     他のメソッド実行中に行ってはいけません。複数スレッドから構築・切替を行う場合は
  *     呼び出し側で mutex 等で直列化してください。
- *   - ユーザー委譲 OAuth2 (UserOAuth2Auth) では 401 応答を受けた場合に
+ *   - UserOAuth2Auth / ServiceAccountConfig では 401 応答を受けた場合に
  *     最大 1 回だけアクセストークンを更新してリトライします。並行リクエスト間で
  *     refresh は 1 本化されます。
  * @tparam Auth 利用する認証設定型です。
@@ -502,7 +502,7 @@ class BasicGoogleSheetsClient {
   /**
    * @brief HTTP リクエストを実行し、必要に応じて 401 再試行を行います。
    * @param request 実行する HTTP リクエストです。
-   * @param retry_on_unauthorized User OAuth2 の 401 再試行を許可するかどうかです。
+   * @param retry_on_unauthorized User OAuth2 / ServiceAccountConfig の 401 再試行を許可するかどうかです。
    * @return 成功時は HttpResponse、失敗時は GoogleSheetsError です。
    */
   auto execute_request(detail::HttpRequest request, bool retry_on_unauthorized) -> std::expected<detail::HttpResponse, GoogleSheetsError>;

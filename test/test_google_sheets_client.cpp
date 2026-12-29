@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <format>
 #include <mutex>
 #include <thread>
 
@@ -1116,7 +1117,7 @@ TEST_CASE("concurrent oauth retries share one refresh after 401", "[client][oaut
   CHECK(read_requests == 4);
 }
 
-TEST_CASE("service account returns the first 401 response without retry", "[client][service-account]") {
+TEST_CASE("service account retries once after a 401 response", "[client][service-account]") {
   auto token_requests = 0;
   auto read_requests  = 0;
   auto client         = gsheetpp::detail::make_google_sheets_client_for_test(
@@ -1130,25 +1131,115 @@ TEST_CASE("service account returns the first 401 response without retry", "[clie
         if (request.url == "https://oauth2.googleapis.com/token") {
           ++token_requests;
           return gsheetpp::detail::HttpResponse{
-                      .status_code = 200,
-                      .body        = R"({"access_token":"token-value","token_type":"Bearer","expires_in":3600})",
+              .status_code = 200,
+              .body        = std::format(R"({{"access_token":"token-value-{}","token_type":"Bearer","expires_in":3600}})", token_requests),
+          };
+        }
+
+        ++read_requests;
+        if (read_requests == 1) {
+          return gsheetpp::detail::HttpResponse{
+              .status_code = 401,
+              .body        = R"({"error":{"code":401,"message":"expired","status":"UNAUTHENTICATED"}})",
+          };
+        }
+        CHECK(request.headers.at(0) == "Authorization: Bearer token-value-2");
+        return gsheetpp::detail::HttpResponse{
+            .status_code = 200,
+            .body        = R"({"range":"Sheet1!A1:B2","majorDimension":"ROWS","values":[["ok"]]})",
+        };
+      });
+
+  auto result = client.read_values_async("spreadsheet-id", "Sheet1!A1:B2").get();
+
+  REQUIRE(result.has_value());
+  CHECK(token_requests == 2);
+  CHECK(read_requests == 2);
+}
+
+TEST_CASE("service account discards a stale token when refresh fails", "[client][service-account]") {
+  auto token_requests = 0;
+  auto read_requests  = 0;
+  auto client         = gsheetpp::detail::make_google_sheets_client_for_test(
+      gsheetpp::ServiceAccountConfig{
+                  .client_email = "svc@example.iam.gserviceaccount.com",
+                  .private_key  = make_test_private_key(),
+                  .token_uri    = "https://oauth2.googleapis.com/token",
+                  .project_id   = "demo-project",
+      },
+      [&](gsheetpp::detail::HttpRequest const& request) -> std::expected<gsheetpp::detail::HttpResponse, gsheetpp::GoogleSheetsError> {
+        if (request.url == "https://oauth2.googleapis.com/token") {
+          ++token_requests;
+          if (token_requests == 2) {
+            return gsheetpp::detail::HttpResponse{
+                .status_code = 503,
+                .body        = R"({"error":"temporarily unavailable"})",
+            };
+          }
+          return gsheetpp::detail::HttpResponse{
+              .status_code = 200,
+              .body        = std::format(R"({{"access_token":"token-value-{}","token_type":"Bearer","expires_in":3600}})", token_requests),
+          };
+        }
+
+        ++read_requests;
+        if (read_requests == 1) {
+          return gsheetpp::detail::HttpResponse{
+              .status_code = 401,
+              .body        = R"({"error":{"code":401,"message":"expired","status":"UNAUTHENTICATED"}})",
+          };
+        }
+        CHECK(request.headers.at(0) == "Authorization: Bearer token-value-3");
+        return gsheetpp::detail::HttpResponse{
+            .status_code = 200,
+            .body        = R"({"range":"Sheet1!A1:B2","majorDimension":"ROWS","values":[["ok"]]})",
+        };
+      });
+
+  auto failed = client.read_values_async("spreadsheet-id", "Sheet1!A1:B2").get();
+  REQUIRE_FALSE(failed.has_value());
+  CHECK(token_requests == 2);
+  CHECK(read_requests == 1);
+
+  auto retried = client.read_values_async("spreadsheet-id", "Sheet1!A1:B2").get();
+  REQUIRE(retried.has_value());
+  CHECK(token_requests == 3);
+  CHECK(read_requests == 2);
+}
+
+TEST_CASE("service account retries at most once after repeated 401 responses", "[client][service-account]") {
+  auto token_requests = 0;
+  auto read_requests  = 0;
+  auto client         = gsheetpp::detail::make_google_sheets_client_for_test(
+      gsheetpp::ServiceAccountConfig{
+                  .client_email = "svc@example.iam.gserviceaccount.com",
+                  .private_key  = make_test_private_key(),
+                  .token_uri    = "https://oauth2.googleapis.com/token",
+                  .project_id   = "demo-project",
+      },
+      [&](gsheetpp::detail::HttpRequest const& request) -> std::expected<gsheetpp::detail::HttpResponse, gsheetpp::GoogleSheetsError> {
+        if (request.url == "https://oauth2.googleapis.com/token") {
+          ++token_requests;
+          return gsheetpp::detail::HttpResponse{
+              .status_code = 200,
+              .body        = R"({"access_token":"token-value","token_type":"Bearer","expires_in":3600})",
           };
         }
 
         ++read_requests;
         return gsheetpp::detail::HttpResponse{
-                    .status_code = 401,
-                    .body        = R"({"error":{"code":401,"message":"no retry","status":"UNAUTHENTICATED"}})",
+            .status_code = 401,
+            .body        = R"({"error":{"code":401,"message":"still expired","status":"UNAUTHENTICATED"}})",
         };
       });
 
   auto result = client.read_values_async("spreadsheet-id", "Sheet1!A1:B2").get();
 
   REQUIRE_FALSE(result.has_value());
-  CHECK(token_requests == 1);
-  CHECK(read_requests == 1);
+  CHECK(token_requests == 2);
+  CHECK(read_requests == 2);
   CHECK(result.error().kind == gsheetpp::GoogleSheetsErrorKind::api_response);
-  CHECK(result.error().message == "no retry");
+  CHECK(result.error().message == "still expired");
 }
 
 TEST_CASE("merge_cells_async builds correct batchUpdate request", "[client]") {

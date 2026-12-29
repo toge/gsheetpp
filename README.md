@@ -9,7 +9,7 @@ gsheetpp は、Google Sheets API v4 を扱うモダンな C++ 用クライアン
 - **型安全なエラー処理**: `std::expected` で成功/失敗を明示
 - **認証方式の切り替え**: `set_authenticator(...)` で別の認証モデルへ再束縛
 - **JWT サービスアカウント認証**: `jwt-cpp` と OpenSSL による RS256 署名
-- **OAuth2 自動更新**: User OAuth2 は 401 応答時に 1 回だけ自動 refresh & retry
+- **401 自動再試行**: User OAuth2 / サービスアカウントは 401 応答時に 1 回だけ自動 refresh & retry
 - **PIMPL 化されたテンプレート API**: 内部実装変更時のクライアント再コンパイルを最小化
 
 ## ビルド要件
@@ -28,7 +28,7 @@ gsheetpp は、Google Sheets API v4 を扱うモダンな C++ 用クライアン
 | 操作                                                                   | スレッドセーフか | 補足                                                                                                                |
 | ---------------------------------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------- |
 | 同じクライアントから `read/write/*_async` を複数スレッドで同時呼び出し | ✓               | `ClientSharedState` (mutex + cv) でアクセストークン更新が直列化されます                                             |
-| `UserOAuth2Auth` の 401 refresh & retry                                | ✓               | 並行リクエスト間で refresh が 1 本化されます (詳細は `concurrent oauth retries share one refresh after 401` テスト) |
+| `UserOAuth2Auth` / サービスアカウントの 401 refresh & retry            | ✓               | 並行リクエスト間で refresh が 1 本化されます (詳細は `concurrent oauth retries share one refresh after 401` テスト) |
 | `BasicGoogleSheetsClient` のコピー                                     | ✓               | `auth` / `transport` / `clock` / `shared_state` が共有されます (token キャッシュも一貫)                             |
 | `set_authenticator` の同時呼び出し                                     | ✗               | 内部状態を変更するため、呼び出し側で mutex などで直列化してください                                                 |
 | `authenticator()` による `Auth` 設定の書き換え                         | ✗               | 他の API 呼び出しと同時に行うと未定義動作になります                                                                 |
@@ -86,7 +86,7 @@ cd build && ctest -V
 | 認証方式             | 用途                             | 挙動                                                       |
 | -------------------- | -------------------------------- | ---------------------------------------------------------- |
 | `ApiKeyAuth`         | 公開スプレッドシートの read-only | `key=` クエリを付与。write は即エラー                      |
-| `ServiceAccountAuth` | サーバー間通信                   | JWT bearer token を取得して `Authorization` ヘッダーを付与 |
+| `ServiceAccountAuth` | サーバー間通信                   | JWT bearer token を取得して `Authorization` ヘッダーを付与。401 で 1 回だけ再取得 & retry |
 | `UserOAuth2Auth`     | ユーザー委譲アクセス             | アクセストークンを保持し、401 で 1 回だけ refresh & retry  |
 
 ## シート管理

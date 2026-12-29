@@ -725,6 +725,9 @@ namespace {
       if (token_is_valid(shared_state, clock) && shared_state->token->access_token != failed_access_token) {
         return *shared_state->token;
       }
+      // 再取得が失敗しても失効トークンを再利用しないよう、先にキャッシュを破棄します。
+      shared_state->token.reset();
+      shared_state->expires_at = {};
       shared_state->refresh_in_progress = true;
     }
 
@@ -1694,6 +1697,20 @@ namespace detail {
   auto force_refresh_token(UserOAuth2Auth& auth, std::shared_ptr<ClientSharedState> const& shared_state, TransportFunction const& transport, ClockFunction const& clock,
                            std::string_view failed_access_token) -> std::expected<TokenInfo, GoogleSheetsError> {
     return force_refresh(shared_state, clock, failed_access_token, [&] { return fetch_user_oauth_token(auth, shared_state, transport, clock, true); });
+  }
+
+  /**
+   * @brief 401 後にサービスアカウントの token 再取得を行います。
+   * @param auth サービスアカウント設定です。
+   * @param shared_state 共有トークン状態です。
+   * @param transport HTTP 実行関数です。
+   * @param clock 現在時刻関数です。
+   * @param failed_access_token 失効していたアクセストークンです。
+   * @return 成功時は新しい TokenInfo、失敗時は GoogleSheetsError です。
+   */
+  auto force_refresh_token(ServiceAccountConfig const& auth, std::shared_ptr<ClientSharedState> const& shared_state, TransportFunction const& transport, ClockFunction const& clock,
+                           std::string_view failed_access_token) -> std::expected<TokenInfo, GoogleSheetsError> {
+    return force_refresh(shared_state, clock, failed_access_token, [&] { return fetch_service_account_token(auth, shared_state, transport, clock); });
   }
 
   /**
