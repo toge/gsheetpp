@@ -136,8 +136,8 @@ auto perform_http_request(detail::HttpRequest const& request) -> std::expected<d
   if (!request.body.empty()) {
     // COPYPOSTFIELDS を使うことで、libcurl が必要なサイズを確定する前に
     // 呼び出し側 body 文字列が破棄されても安全です。
-    curl_easy_setopt(curl, CURLOPT_POSTFIELDS, request.body.c_str());
-    curl_easy_setopt(curl, CURLOPT_COPYPOSTFIELDS, request.body.size());
+    curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(request.body.size()));
+    curl_easy_setopt(curl, CURLOPT_COPYPOSTFIELDS, request.body.data());
   }
 
   // 通信エラーと HTTP エラーステータスは分けて扱いたいため、
