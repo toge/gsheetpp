@@ -1316,6 +1316,10 @@ namespace detail {
       user_entered_format.textFormat = text_format;
     }
 
+    if (fields.empty()) {
+      return std::unexpected{make_configuration_error("cell format must specify at least one field")};
+    }
+
     if (user_entered_format.backgroundColor || user_entered_format.textFormat) {
       repeat.cell.userEnteredFormat = user_entered_format;
     }
