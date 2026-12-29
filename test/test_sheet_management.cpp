@@ -270,6 +270,16 @@ TEST_CASE("update_cell_format_async partial update serialization", "[requests]")
   CHECK(body->find("\"fields\":\"userEnteredFormat.textFormat.bold\"") != std::string::npos);
 }
 
+TEST_CASE("update_cell_format_async rejects empty cell format", "[requests]") {
+  auto const range = gsheetpp::GridRange{.sheet_id = 1, .start_row = 0, .end_row = 1};
+
+  auto const body = gsheetpp::detail::build_update_cell_format_request_body(range, gsheetpp::CellFormat{});
+
+  REQUIRE_FALSE(body.has_value());
+  CHECK(body.error().kind == gsheetpp::GoogleSheetsErrorKind::configuration);
+  CHECK(body.error().message == "cell format must specify at least one field");
+}
+
 TEST_CASE("update_cell_format_async successful execution", "[client]") {
   auto const config = gsheetpp::ServiceAccountConfig{
       .client_email = "svc@example.iam.gserviceaccount.com",
