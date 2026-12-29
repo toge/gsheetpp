@@ -884,7 +884,7 @@ namespace {
     }
 
     auto latest_refresh_token = std::optional<std::string>{};
-    if (oauth_response->refresh_token.has_value()) {
+    if (oauth_response->refresh_token.has_value() && !oauth_response->refresh_token->empty()) {
       // Google が refresh token を再発行した場合は共有状態と authenticator の両方へ反映します。
       auto _                      = std::scoped_lock{shared_state->mutex};
       shared_state->refresh_token = *oauth_response->refresh_token;
@@ -963,7 +963,14 @@ namespace detail {
    * @return 成功時は TokenInfo、失敗時は GoogleSheetsError です。
    */
   auto parse_token_response(std::string_view json) -> std::expected<TokenInfo, GoogleSheetsError> {
-    return parse_json<TokenInfo>(json, "failed to parse token response");
+    auto token = parse_json<TokenInfo>(json, "failed to parse token response");
+    if (!token) {
+      return std::unexpected{token.error()};
+    }
+    if (token->access_token.empty()) {
+      return std::unexpected{make_parse_error("access_token is required in token response")};
+    }
+    return token;
   }
 
   /**
@@ -972,7 +979,14 @@ namespace detail {
    * @return 成功時は OAuthTokenResponse、失敗時は GoogleSheetsError です。
    */
   auto parse_oauth_token_response(std::string_view json) -> std::expected<OAuthTokenResponse, GoogleSheetsError> {
-    return parse_json<OAuthTokenResponse>(json, "failed to parse OAuth token response");
+    auto token = parse_json<OAuthTokenResponse>(json, "failed to parse OAuth token response");
+    if (!token) {
+      return std::unexpected{token.error()};
+    }
+    if (token->token.access_token.empty()) {
+      return std::unexpected{make_parse_error("access_token is required in OAuth token response")};
+    }
+    return token;
   }
 
   /**
@@ -1050,6 +1064,9 @@ namespace detail {
     auto payload = parse_json<SpreadsheetPayload>(json, "failed to parse create spreadsheet response");
     if (!payload) {
       return std::unexpected{payload.error()};
+    }
+    if (payload->spreadsheetId.empty()) {
+      return std::unexpected{make_parse_error("spreadsheetId is required in create spreadsheet response")};
     }
     return std::move(payload->spreadsheetId);
   }

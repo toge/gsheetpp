@@ -179,6 +179,14 @@ TEST_CASE("token response is parsed", "[responses]") {
   CHECK(parsed->expires_in_seconds == 3600);
 }
 
+TEST_CASE("token response requires a non-empty access_token", "[responses]") {
+  auto const parsed = gsheetpp::detail::parse_token_response(R"({"token_type":"Bearer","expires_in":3600})");
+
+  REQUIRE_FALSE(parsed.has_value());
+  CHECK(parsed.error().kind == gsheetpp::GoogleSheetsErrorKind::serialization);
+  CHECK(parsed.error().message == "access_token is required in token response");
+}
+
 TEST_CASE("token response ignores unknown fields", "[responses]") {
   auto const json = R"({
     "access_token":"token-value",
@@ -214,6 +222,14 @@ TEST_CASE("oauth token response preserves refresh token and ignores unknown fiel
   CHECK(parsed->token.expires_in_seconds == 3600);
   REQUIRE(parsed->refresh_token.has_value());
   CHECK(*parsed->refresh_token == "refresh-123");
+}
+
+TEST_CASE("oauth token response requires a non-empty access_token", "[responses]") {
+  auto const parsed = gsheetpp::detail::parse_oauth_token_response(R"({"access_token":"","token_type":"Bearer","expires_in":3600})");
+
+  REQUIRE_FALSE(parsed.has_value());
+  CHECK(parsed.error().kind == gsheetpp::GoogleSheetsErrorKind::serialization);
+  CHECK(parsed.error().message == "access_token is required in OAuth token response");
 }
 
 TEST_CASE("token error response is parsed into authentication error", "[responses]") {
@@ -791,6 +807,26 @@ TEST_CASE("user oauth authenticate_async exchanges an authorization code and per
   CHECK(result->access_token == "oauth-token");
   CHECK(client.authenticator().current_refresh_token() == "refresh-123");
   CHECK(token_requests == 1);
+}
+
+TEST_CASE("user oauth keeps the existing refresh token when response returns an empty one", "[client][oauth]") {
+  auto client =
+      gsheetpp::BasicGoogleSheetsClient<gsheetpp::UserOAuth2Auth>{gsheetpp::UserOAuth2Auth{
+                                                                      .client_id     = "client-id",
+                                                                      .client_secret = "client-secret",
+                                                                      .refresh_token = "refresh-123",
+                                                                  },
+                                                                  [](gsheetpp::detail::HttpRequest const&) -> std::expected<gsheetpp::detail::HttpResponse, gsheetpp::GoogleSheetsError> {
+                                                                    return gsheetpp::detail::HttpResponse{
+                                                                        .status_code = 200,
+                                                                        .body        = R"({"access_token":"oauth-token","token_type":"Bearer","expires_in":3600,"refresh_token":""})",
+                                                                    };
+                                                                  }};
+
+  auto result = client.authenticate_async().get();
+
+  REQUIRE(result.has_value());
+  CHECK(client.authenticator().current_refresh_token() == "refresh-123");
 }
 
 TEST_CASE("user oauth prefers a refresh token over an authorization code", "[client][oauth]") {
