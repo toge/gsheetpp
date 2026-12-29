@@ -2,7 +2,6 @@
 
 #include <curl/curl.h>
 
-#include <mutex>
 #include <tuple>
 
 /**
@@ -45,13 +44,13 @@ namespace {
 
   /**
    * @brief libcurl のグローバル初期化を 1 回だけ実行します。
+   * @return 初期化に成功した場合 true です。
    */
-  auto ensure_curl_initialized() -> void {
-    static auto once = std::once_flag{};
-    std::call_once(once, [] {
-      std::ignore = curl_global_init(CURL_GLOBAL_DEFAULT);
-      std::atexit([] { curl_global_cleanup(); });
-    });
+  auto ensure_curl_initialized() -> bool {
+    // curl_global_cleanup() は他スレッドや静的オブジェクトが libcurl を使用中に呼ぶと
+    // 危険なため、atexit 登録せずプロセス終了時の OS 解放に委ねます。
+    static auto const result = curl_global_init(CURL_GLOBAL_DEFAULT);
+    return result == CURLE_OK;
   }
 
   /**
@@ -107,7 +106,12 @@ private:
  * @return 成功時は HttpResponse、失敗時は GoogleSheetsError です。
  */
 auto perform_http_request(detail::HttpRequest const& request) -> std::expected<detail::HttpResponse, GoogleSheetsError> {
-  ensure_curl_initialized();
+  if (!ensure_curl_initialized()) {
+    return std::unexpected{GoogleSheetsError{
+        .kind    = GoogleSheetsErrorKind::network,
+        .message = "failed to initialize curl",
+    }};
+  }
 
   auto handle = EasyRequestHandle{};
   if (!handle.init()) {
