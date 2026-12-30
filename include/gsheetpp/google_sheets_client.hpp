@@ -20,6 +20,7 @@
 #include "gsheetpp/detail/refresh_in_progress_guard.hpp"
 
 #include <concepts>
+#include <cstdint>
 #include <expected>
 #include <future>
 #include <memory>
@@ -249,9 +250,9 @@ struct ReadValuesResult {
 struct WriteValuesResult {
   std::string spreadsheet_id{};   ///< 更新対象のスプレッドシート ID です。
   std::string updated_range{};    ///< 実際に更新されたレンジです。
-  long        updated_rows{};     ///< 更新された行数です。
-  long        updated_columns{};  ///< 更新された列数です。
-  long        updated_cells{};    ///< 更新されたセル数です。
+  std::int64_t updated_rows{};     ///< 更新された行数です。
+  std::int64_t updated_columns{};  ///< 更新された列数です。
+  std::int64_t updated_cells{};    ///< 更新されたセル数です。
 };
 
 template <class T>

@@ -2,6 +2,7 @@
 
 #include <curl/curl.h>
 
+#include <cstdint>
 #include <tuple>
 
 /**
@@ -221,7 +222,9 @@ auto perform_http_request(detail::HttpRequest const& request) -> std::expected<d
     return std::unexpected{error};
   }
 
-  std::ignore = curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &response.status_code);
+  auto response_code = long{};
+  std::ignore        = curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &response_code);
+  response.status_code = static_cast<std::int64_t>(response_code);
   return response;
 }
 

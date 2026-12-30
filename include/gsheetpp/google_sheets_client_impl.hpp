@@ -45,7 +45,7 @@ namespace detail {
    * @param http_status 失敗時の HTTP ステータスです。
    * @return 常に authentication エラーを返します。
    */
-  auto parse_token_error_response(std::string_view json, long http_status) -> std::expected<void, GoogleSheetsError>;
+  auto parse_token_error_response(std::string_view json, std::int64_t http_status) -> std::expected<void, GoogleSheetsError>;
 
   /**
    * @brief values.get 応答を ReadValuesResult に変換します。

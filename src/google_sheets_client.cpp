@@ -63,11 +63,11 @@ struct ReadValuesPayload {
  * @brief values.update 応答 JSON を受ける一時構造体です。
  */
 struct WriteValuesPayload {
-  std::string spreadsheetId{};
-  std::string updatedRange{};
-  long        updatedRows{};
-  long        updatedColumns{};
-  long        updatedCells{};
+  std::string  spreadsheetId{};
+  std::string  updatedRange{};
+  std::int64_t updatedRows{};
+  std::int64_t updatedColumns{};
+  std::int64_t updatedCells{};
 };
 
 /**
@@ -186,9 +186,9 @@ struct BatchUpdateRequestsPayload {
  * @brief Google API 標準エラーの内部 `error` オブジェクトです。
  */
 struct GoogleApiErrorStatus {
-  long        code{};
-  std::string message{};
-  std::string status{};
+  std::int64_t code{};
+  std::string  message{};
+  std::string  status{};
 };
 
 /**
@@ -228,10 +228,10 @@ struct meta<gsheetpp::detail::OAuthTokenResponse> {
   static constexpr auto write_token_type = [](T const& value) -> std::string const& {
     return value.token.token_type;
   };
-  static constexpr auto read_expires_in = [](T& value, long input) {
+  static constexpr auto read_expires_in = [](T& value, std::int64_t input) {
     value.token.expires_in_seconds = input;
   };
-  static constexpr auto write_expires_in = [](T const& value) -> long {
+  static constexpr auto write_expires_in = [](T const& value) -> std::int64_t {
     return value.token.expires_in_seconds;
   };
 
@@ -587,7 +587,7 @@ namespace {
    * @param response_body 生レスポンス本文です。
    * @return 指定内容を詰めた GoogleSheetsError です。
    */
-  auto make_http_error(GoogleSheetsErrorKind kind, std::string_view message, long http_status, std::string_view response_body) -> GoogleSheetsError {
+  auto make_http_error(GoogleSheetsErrorKind kind, std::string_view message, std::int64_t http_status, std::string_view response_body) -> GoogleSheetsError {
     return GoogleSheetsError{
         .kind          = kind,
         .message       = std::string{message},
@@ -1089,7 +1089,7 @@ namespace detail {
    * @param http_status HTTP ステータスです。
    * @return 常に失敗 expected を返します。
    */
-  auto parse_token_error_response(std::string_view json, long http_status) -> std::expected<void, GoogleSheetsError> {
+  auto parse_token_error_response(std::string_view json, std::int64_t http_status) -> std::expected<void, GoogleSheetsError> {
     return std::unexpected{make_http_error(GoogleSheetsErrorKind::authentication, "token request failed", http_status, json)};
   }
 

@@ -294,6 +294,11 @@ TEST_CASE("write values response is parsed", "[responses]") {
   CHECK(parsed->spreadsheet_id == "spreadsheet-id");
   CHECK(parsed->updated_range == "Sheet1!C1:D2");
   CHECK(parsed->updated_cells == 4);
+  STATIC_REQUIRE(std::same_as<decltype(gsheetpp::WriteValuesResult::updated_rows), std::int64_t>);
+  STATIC_REQUIRE(std::same_as<decltype(gsheetpp::WriteValuesResult::updated_columns), std::int64_t>);
+  STATIC_REQUIRE(std::same_as<decltype(gsheetpp::WriteValuesResult::updated_cells), std::int64_t>);
+  STATIC_REQUIRE(std::same_as<decltype(gsheetpp::GoogleSheetsError::http_status), std::optional<std::int64_t>>);
+  STATIC_REQUIRE(std::same_as<decltype(gsheetpp::TokenInfo::expires_in_seconds), std::int64_t>);
 }
 
 TEST_CASE("get_sheets_response is parsed", "[responses]") {

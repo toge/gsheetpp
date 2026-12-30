@@ -11,6 +11,7 @@
 
 #include <chrono>
 #include <condition_variable>
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -41,7 +42,7 @@ enum class GoogleSheetsErrorKind {
 struct GoogleSheetsError {
   GoogleSheetsErrorKind kind{GoogleSheetsErrorKind::configuration};  ///< エラー種別です。
   std::string           message{};                                   ///< 人間可読な失敗理由です。
-  std::optional<long>   http_status{};                               ///< HTTP ステータスです。
+  std::optional<std::int64_t> http_status{};                         ///< HTTP ステータスです。
   std::string           response_body{};                             ///< 失敗時の生レスポンス本文です。
 };
 
@@ -54,7 +55,7 @@ struct GoogleSheetsError {
 struct TokenInfo {
   std::string access_token{};        ///< Bearer などのアクセストークン値です。
   std::string token_type{};          ///< Bearer や ApiKey などのトークン種別です。
-  long        expires_in_seconds{};  ///< 発行時点からの有効秒数です。
+  std::int64_t expires_in_seconds{};  ///< 発行時点からの有効秒数です。
 };
 
 namespace detail {
@@ -73,7 +74,7 @@ namespace detail {
    * @brief トランスポート層から返る HTTP 応答表現です。
    */
   struct HttpResponse {
-    long        status_code{};  ///< HTTP ステータスコードです。
+    std::int64_t status_code{};  ///< HTTP ステータスコードです。
     std::string body{};         ///< 応答本文です。
   };
 
