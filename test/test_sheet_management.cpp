@@ -139,6 +139,35 @@ TEST_CASE("add_sheet_async successful execution", "[client]") {
   CHECK(result->title == "CreatedSheet");
 }
 
+TEST_CASE("add_sheet_async returns http error for non-JSON error response", "[client]") {
+  auto client = gsheetpp::detail::make_google_sheets_client_for_test(
+      gsheetpp::ServiceAccountConfig{
+          .client_email = "svc@example.iam.gserviceaccount.com",
+          .private_key  = make_test_private_key(),
+          .token_uri    = "https://oauth2.googleapis.com/token",
+      },
+      [](gsheetpp::detail::HttpRequest const& request) -> std::expected<gsheetpp::detail::HttpResponse, gsheetpp::GoogleSheetsError> {
+        if (request.url == "https://oauth2.googleapis.com/token") {
+          return gsheetpp::detail::HttpResponse{
+              .status_code = 200,
+              .body        = R"({"access_token":"token-value","token_type":"Bearer","expires_in":3600})",
+          };
+        }
+        return gsheetpp::detail::HttpResponse{
+            .status_code = 403,
+            .body        = "forbidden",
+        };
+      });
+
+  auto result = client.add_sheet_async("spreadsheet-id", "NewSheet").get();
+
+  REQUIRE_FALSE(result.has_value());
+  CHECK(result.error().kind == gsheetpp::GoogleSheetsErrorKind::http);
+  CHECK(result.error().message == "google sheets request failed");
+  CHECK(result.error().http_status == 403);
+  CHECK(result.error().response_body == "forbidden");
+}
+
 TEST_CASE("rename_sheet_async successful execution", "[client]") {
   auto const config = gsheetpp::ServiceAccountConfig{
       .client_email = "svc@example.iam.gserviceaccount.com",

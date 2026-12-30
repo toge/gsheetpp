@@ -82,6 +82,13 @@ namespace detail {
   auto parse_api_error_response(std::string_view json) -> std::expected<std::string, GoogleSheetsError>;
 
   /**
+   * @brief HTTP エラー応答を共通形式の GoogleSheetsError へ変換します。
+   * @param response HTTP 応答です。
+   * @return api_response または http 種別のエラーです。
+   */
+  auto make_api_response_error(HttpResponse const& response) -> GoogleSheetsError;
+
+  /**
    * @brief サービスアカウント用 JWT assertion を生成します。
    * @param config サービスアカウント設定です。
    * @param issued_at JWT の iat に使う時刻です。
@@ -469,21 +476,7 @@ auto BasicGoogleSheetsClient<Auth>::get_sheets_async(std::string_view spreadshee
       return std::unexpected{response.error()};
     }
     if (response->status_code >= 400) {
-      auto api_error = detail::parse_api_error_response(response->body);
-      if (!api_error) {
-        return std::unexpected{GoogleSheetsError{
-            .kind          = GoogleSheetsErrorKind::http,
-            .message       = "google sheets request failed",
-            .http_status   = response->status_code,
-            .response_body = response->body,
-        }};
-      }
-      return std::unexpected{GoogleSheetsError{
-          .kind          = GoogleSheetsErrorKind::api_response,
-          .message       = api_error->empty() ? "google api request failed" : *api_error,
-          .http_status   = response->status_code,
-          .response_body = response->body,
-      }};
+      return std::unexpected{detail::make_api_response_error(*response)};
     }
 
     return detail::parse_get_sheets_response(response->body);
@@ -513,22 +506,7 @@ auto BasicGoogleSheetsClient<Auth>::read_values_async(std::string_view spreadshe
       return std::unexpected{response.error()};
     }
     if (response->status_code >= 400) {
-      // Google API 標準エラー形式なら message を抽出し、そうでなければ汎用 HTTP エラーへ落とします。
-      auto api_error = detail::parse_api_error_response(response->body);
-      if (!api_error) {
-        return std::unexpected{GoogleSheetsError{
-            .kind          = GoogleSheetsErrorKind::http,
-            .message       = "google sheets request failed",
-            .http_status   = response->status_code,
-            .response_body = response->body,
-        }};
-      }
-      return std::unexpected{GoogleSheetsError{
-          .kind          = GoogleSheetsErrorKind::api_response,
-          .message       = api_error->empty() ? "google api request failed" : *api_error,
-          .http_status   = response->status_code,
-          .response_body = response->body,
-      }};
+      return std::unexpected{detail::make_api_response_error(*response)};
     }
 
     return detail::parse_read_values_response(response->body);
@@ -567,22 +545,7 @@ auto BasicGoogleSheetsClient<Auth>::write_values_async(std::string_view spreadsh
       return std::unexpected{response.error()};
     }
     if (response->status_code >= 400) {
-      // read と同じ方針で、Google API 由来の詳細 message が取れる場合は優先します。
-      auto api_error = detail::parse_api_error_response(response->body);
-      if (!api_error) {
-        return std::unexpected{GoogleSheetsError{
-            .kind          = GoogleSheetsErrorKind::http,
-            .message       = "google sheets request failed",
-            .http_status   = response->status_code,
-            .response_body = response->body,
-        }};
-      }
-      return std::unexpected{GoogleSheetsError{
-          .kind          = GoogleSheetsErrorKind::api_response,
-          .message       = api_error->empty() ? "google api request failed" : *api_error,
-          .http_status   = response->status_code,
-          .response_body = response->body,
-      }};
+      return std::unexpected{detail::make_api_response_error(*response)};
     }
 
     return detail::parse_write_values_response(response->body);
@@ -638,13 +601,7 @@ auto BasicGoogleSheetsClient<Auth>::add_sheet_async(std::string_view spreadsheet
       return std::unexpected{response.error()};
     }
     if (response->status_code >= 400) {
-      auto api_error = detail::parse_api_error_response(response->body);
-      return std::unexpected{GoogleSheetsError{
-          .kind          = GoogleSheetsErrorKind::api_response,
-          .message       = (!api_error || api_error->empty()) ? "google api request failed" : *api_error,
-          .http_status   = response->status_code,
-          .response_body = response->body,
-      }};
+      return std::unexpected{detail::make_api_response_error(*response)};
     }
 
     return detail::parse_add_sheet_response(response->body);
@@ -681,13 +638,7 @@ auto BasicGoogleSheetsClient<Auth>::rename_sheet_async(std::string_view spreadsh
       return std::unexpected{response.error()};
     }
     if (response->status_code >= 400) {
-      auto api_error = detail::parse_api_error_response(response->body);
-      return std::unexpected{GoogleSheetsError{
-          .kind          = GoogleSheetsErrorKind::api_response,
-          .message       = (!api_error || api_error->empty()) ? "google api request failed" : *api_error,
-          .http_status   = response->status_code,
-          .response_body = response->body,
-      }};
+      return std::unexpected{detail::make_api_response_error(*response)};
     }
 
     return {};
@@ -723,13 +674,7 @@ auto BasicGoogleSheetsClient<Auth>::delete_sheet_async(std::string_view spreadsh
       return std::unexpected{response.error()};
     }
     if (response->status_code >= 400) {
-      auto api_error = detail::parse_api_error_response(response->body);
-      return std::unexpected{GoogleSheetsError{
-          .kind          = GoogleSheetsErrorKind::api_response,
-          .message       = (!api_error || api_error->empty()) ? "google api request failed" : *api_error,
-          .http_status   = response->status_code,
-          .response_body = response->body,
-      }};
+      return std::unexpected{detail::make_api_response_error(*response)};
     }
 
     return {};
@@ -766,13 +711,7 @@ auto BasicGoogleSheetsClient<Auth>::reorder_sheet_async(std::string_view spreads
       return std::unexpected{response.error()};
     }
     if (response->status_code >= 400) {
-      auto api_error = detail::parse_api_error_response(response->body);
-      return std::unexpected{GoogleSheetsError{
-          .kind          = GoogleSheetsErrorKind::api_response,
-          .message       = (!api_error || api_error->empty()) ? "google api request failed" : *api_error,
-          .http_status   = response->status_code,
-          .response_body = response->body,
-      }};
+      return std::unexpected{detail::make_api_response_error(*response)};
     }
 
     return {};
@@ -810,13 +749,7 @@ auto BasicGoogleSheetsClient<Auth>::update_cell_format_async(std::string_view sp
       return std::unexpected{response.error()};
     }
     if (response->status_code >= 400) {
-      auto api_error = detail::parse_api_error_response(response->body);
-      return std::unexpected{GoogleSheetsError{
-          .kind          = GoogleSheetsErrorKind::api_response,
-          .message       = (!api_error || api_error->empty()) ? "google api request failed" : *api_error,
-          .http_status   = response->status_code,
-          .response_body = response->body,
-      }};
+      return std::unexpected{detail::make_api_response_error(*response)};
     }
 
     return {};
@@ -854,13 +787,7 @@ auto BasicGoogleSheetsClient<Auth>::set_text_style_async(std::string_view spread
       return std::unexpected{response.error()};
     }
     if (response->status_code >= 400) {
-      auto api_error = detail::parse_api_error_response(response->body);
-      return std::unexpected{GoogleSheetsError{
-          .kind          = GoogleSheetsErrorKind::api_response,
-          .message       = (!api_error || api_error->empty()) ? "google api request failed" : *api_error,
-          .http_status   = response->status_code,
-          .response_body = response->body,
-      }};
+      return std::unexpected{detail::make_api_response_error(*response)};
     }
 
     return {};
@@ -902,13 +829,7 @@ auto BasicGoogleSheetsClient<Auth>::set_cell_alignment_async(
       return std::unexpected{response.error()};
     }
     if (response->status_code >= 400) {
-      auto api_error = detail::parse_api_error_response(response->body);
-      return std::unexpected{GoogleSheetsError{
-          .kind          = GoogleSheetsErrorKind::api_response,
-          .message       = (!api_error || api_error->empty()) ? "google api request failed" : *api_error,
-          .http_status   = response->status_code,
-          .response_body = response->body,
-      }};
+      return std::unexpected{detail::make_api_response_error(*response)};
     }
 
     return {};
@@ -951,13 +872,7 @@ auto BasicGoogleSheetsClient<Auth>::set_cell_alignment_async(
           return std::unexpected{response.error()};
         }
         if (response->status_code >= 400) {
-          auto api_error = detail::parse_api_error_response(response->body);
-          return std::unexpected{GoogleSheetsError{
-              .kind          = GoogleSheetsErrorKind::api_response,
-              .message       = (!api_error || api_error->empty()) ? "google api request failed" : *api_error,
-              .http_status   = response->status_code,
-              .response_body = response->body,
-          }};
+          return std::unexpected{detail::make_api_response_error(*response)};
         }
 
         return {};
@@ -996,13 +911,7 @@ auto BasicGoogleSheetsClient<Auth>::freeze_panes_async(std::string_view spreadsh
       return std::unexpected{response.error()};
     }
     if (response->status_code >= 400) {
-      auto api_error = detail::parse_api_error_response(response->body);
-      return std::unexpected{GoogleSheetsError{
-          .kind          = GoogleSheetsErrorKind::api_response,
-          .message       = (!api_error || api_error->empty()) ? "google api request failed" : *api_error,
-          .http_status   = response->status_code,
-          .response_body = response->body,
-      }};
+      return std::unexpected{detail::make_api_response_error(*response)};
     }
 
     return {};
@@ -1039,13 +948,7 @@ auto BasicGoogleSheetsClient<Auth>::add_over_grid_image_async(std::string_view s
       return std::unexpected{response.error()};
     }
     if (response->status_code >= 400) {
-      auto api_error = detail::parse_api_error_response(response->body);
-      return std::unexpected{GoogleSheetsError{
-          .kind          = GoogleSheetsErrorKind::api_response,
-          .message       = (!api_error || api_error->empty()) ? "google api request failed" : *api_error,
-          .http_status   = response->status_code,
-          .response_body = response->body,
-      }};
+      return std::unexpected{detail::make_api_response_error(*response)};
     }
 
     return {};
@@ -1083,13 +986,7 @@ auto BasicGoogleSheetsClient<Auth>::merge_cells_async(std::string_view spreadshe
       return std::unexpected{response.error()};
     }
     if (response->status_code >= 400) {
-      auto api_error = detail::parse_api_error_response(response->body);
-      return std::unexpected{GoogleSheetsError{
-          .kind          = GoogleSheetsErrorKind::api_response,
-          .message       = (!api_error || api_error->empty()) ? "google api request failed" : *api_error,
-          .http_status   = response->status_code,
-          .response_body = response->body,
-      }};
+      return std::unexpected{detail::make_api_response_error(*response)};
     }
 
     return {};
@@ -1126,13 +1023,7 @@ auto BasicGoogleSheetsClient<Auth>::unmerge_cells_async(std::string_view spreads
       return std::unexpected{response.error()};
     }
     if (response->status_code >= 400) {
-      auto api_error = detail::parse_api_error_response(response->body);
-      return std::unexpected{GoogleSheetsError{
-          .kind          = GoogleSheetsErrorKind::api_response,
-          .message       = (!api_error || api_error->empty()) ? "google api request failed" : *api_error,
-          .http_status   = response->status_code,
-          .response_body = response->body,
-      }};
+      return std::unexpected{detail::make_api_response_error(*response)};
     }
 
     return {};
@@ -1167,13 +1058,7 @@ auto BasicGoogleSheetsClient<Auth>::create_new_spreadsheet_async(std::string_vie
       return std::unexpected{response.error()};
     }
     if (response->status_code >= 400) {
-      auto api_error = detail::parse_api_error_response(response->body);
-      return std::unexpected{GoogleSheetsError{
-          .kind          = GoogleSheetsErrorKind::api_response,
-          .message       = (!api_error || api_error->empty()) ? "google api request failed" : *api_error,
-          .http_status   = response->status_code,
-          .response_body = response->body,
-      }};
+      return std::unexpected{detail::make_api_response_error(*response)};
     }
 
     return detail::parse_create_spreadsheet_response(response->body);
@@ -1206,13 +1091,7 @@ auto BasicGoogleSheetsClient<Auth>::fetch_root_spreadsheets_async() -> std::futu
       return std::unexpected{response.error()};
     }
     if (response->status_code >= 400) {
-      auto api_error = detail::parse_api_error_response(response->body);
-      return std::unexpected{GoogleSheetsError{
-          .kind          = GoogleSheetsErrorKind::api_response,
-          .message       = (!api_error || api_error->empty()) ? "google api request failed" : *api_error,
-          .http_status   = response->status_code,
-          .response_body = response->body,
-      }};
+      return std::unexpected{detail::make_api_response_error(*response)};
     }
 
     return detail::parse_drive_files_response(response->body);
