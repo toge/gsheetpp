@@ -703,6 +703,66 @@ TEST_CASE("fetch_root_spreadsheets_async follows nextPageToken", "[client]") {
   CHECK((*result)[2].id == "id3");
 }
 
+TEST_CASE("fetch_root_spreadsheets_async rejects a repeated page token", "[client]") {
+  auto drive_requests = 0;
+  auto client         = gsheetpp::detail::make_google_sheets_client_for_test(
+      gsheetpp::ServiceAccountConfig{
+          .client_email = "svc@example.iam.gserviceaccount.com",
+          .private_key  = make_test_private_key(),
+          .token_uri    = "https://oauth2.googleapis.com/token",
+      },
+      [&](gsheetpp::detail::HttpRequest const& request) -> std::expected<gsheetpp::detail::HttpResponse, gsheetpp::GoogleSheetsError> {
+        if (request.url == "https://oauth2.googleapis.com/token") {
+          return gsheetpp::detail::HttpResponse{
+              .status_code = 200,
+              .body        = R"({"access_token":"token-value","token_type":"Bearer","expires_in":3600})",
+          };
+        }
+        ++drive_requests;
+        return gsheetpp::detail::HttpResponse{
+            .status_code = 200,
+            .body        = R"({"files":[],"nextPageToken":"same-token"})",
+        };
+      });
+
+  auto result = client.fetch_root_spreadsheets_async().get();
+
+  REQUIRE_FALSE(result.has_value());
+  CHECK(drive_requests == 2);
+  CHECK(result.error().kind == gsheetpp::GoogleSheetsErrorKind::api_response);
+  CHECK(result.error().message == "Drive API returned a repeated nextPageToken");
+}
+
+TEST_CASE("fetch_root_spreadsheets_async stops at the maximum page count", "[client]") {
+  auto drive_requests = 0;
+  auto client         = gsheetpp::detail::make_google_sheets_client_for_test(
+      gsheetpp::ServiceAccountConfig{
+          .client_email = "svc@example.iam.gserviceaccount.com",
+          .private_key  = make_test_private_key(),
+          .token_uri    = "https://oauth2.googleapis.com/token",
+      },
+      [&](gsheetpp::detail::HttpRequest const& request) -> std::expected<gsheetpp::detail::HttpResponse, gsheetpp::GoogleSheetsError> {
+        if (request.url == "https://oauth2.googleapis.com/token") {
+          return gsheetpp::detail::HttpResponse{
+              .status_code = 200,
+              .body        = R"({"access_token":"token-value","token_type":"Bearer","expires_in":3600})",
+          };
+        }
+        ++drive_requests;
+        return gsheetpp::detail::HttpResponse{
+            .status_code = 200,
+            .body        = "{\"files\":[],\"nextPageToken\":\"token-" + std::to_string(drive_requests) + "\"}",
+        };
+      });
+
+  auto result = client.fetch_root_spreadsheets_async().get();
+
+  REQUIRE_FALSE(result.has_value());
+  CHECK(drive_requests == 1000);
+  CHECK(result.error().kind == gsheetpp::GoogleSheetsErrorKind::api_response);
+  CHECK(result.error().message == "Drive API pagination exceeded maximum page count");
+}
+
 TEST_CASE("fetch_root_spreadsheets_async successful execution", "[client]") {
   auto const config = gsheetpp::ServiceAccountConfig{
       .client_email = "svc@example.iam.gserviceaccount.com",

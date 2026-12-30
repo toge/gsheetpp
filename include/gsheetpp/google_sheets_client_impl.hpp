@@ -1086,11 +1086,21 @@ template <Authenticator Auth>
  */
 auto BasicGoogleSheetsClient<Auth>::fetch_root_spreadsheets_async() -> std::future<std::expected<std::vector<DriveFile>, GoogleSheetsError>> {
   return run_async([client = *this]() mutable -> std::expected<std::vector<DriveFile>, GoogleSheetsError> {
-    auto constexpr q = "mimeType = 'application/vnd.google-apps.spreadsheet' and 'root' in parents and trashed = false";
+    auto constexpr q              = "mimeType = 'application/vnd.google-apps.spreadsheet' and 'root' in parents and trashed = false";
+    auto constexpr max_page_count = std::size_t{1000};
 
     auto results    = std::vector<DriveFile>{};
     auto page_token = std::optional<std::string>{};
+    auto page_count = std::size_t{0};
     for (;;) {
+      if (page_count >= max_page_count) {
+        return std::unexpected{GoogleSheetsError{
+            .kind    = GoogleSheetsErrorKind::api_response,
+            .message = "Drive API pagination exceeded maximum page count",
+        }};
+      }
+      ++page_count;
+
       auto url = std::string{"https://www.googleapis.com/drive/v3/files"};
       url      = detail::append_query_parameter(std::move(url), "q", q);
       url      = detail::append_query_parameter(std::move(url), "fields", "files(id,name),nextPageToken");
@@ -1124,6 +1134,12 @@ auto BasicGoogleSheetsClient<Auth>::fetch_root_spreadsheets_async() -> std::futu
       }
       if (!page->next_page_token.has_value() || page->next_page_token->empty()) {
         break;
+      }
+      if (page_token.has_value() && *page->next_page_token == *page_token) {
+        return std::unexpected{GoogleSheetsError{
+            .kind    = GoogleSheetsErrorKind::api_response,
+            .message = "Drive API returned a repeated nextPageToken",
+        }};
       }
       page_token = std::move(page->next_page_token);
     }
