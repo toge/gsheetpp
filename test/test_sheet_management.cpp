@@ -655,6 +655,54 @@ TEST_CASE("create_new_spreadsheet_async successful execution", "[client]") {
   CHECK(*result == "newly-created-id");
 }
 
+TEST_CASE("fetch_root_spreadsheets_async follows nextPageToken", "[client]") {
+  auto const config = gsheetpp::ServiceAccountConfig{
+      .client_email = "svc@example.iam.gserviceaccount.com",
+      .private_key  = make_test_private_key(),
+      .token_uri    = "https://oauth2.googleapis.com/token",
+      .project_id   = "demo-project",
+  };
+
+  auto drive_requests = 0;
+  auto client = gsheetpp::detail::make_google_sheets_client_for_test(
+      config, [&](gsheetpp::detail::HttpRequest const& request) -> std::expected<gsheetpp::detail::HttpResponse, gsheetpp::GoogleSheetsError> {
+        if (request.url == "https://oauth2.googleapis.com/token") {
+          return gsheetpp::detail::HttpResponse{
+              .status_code = 200,
+              .body        = R"({"access_token":"token-value","token_type":"Bearer","expires_in":3600})",
+          };
+        }
+
+        ++drive_requests;
+        if (drive_requests == 1) {
+          CHECK(request.url.find("pageToken=") == std::string::npos);
+          return gsheetpp::detail::HttpResponse{
+              .status_code = 200,
+              .body        = R"({
+                "files": [{"id": "id1", "name": "Sheet1"}],
+                "nextPageToken": "page-2"
+              })",
+          };
+        }
+        CHECK(request.url.find("pageToken=page-2") != std::string::npos);
+        return gsheetpp::detail::HttpResponse{
+            .status_code = 200,
+            .body        = R"({
+              "files": [{"id": "id2", "name": "Sheet2"}, {"id": "id3", "name": "Sheet3"}]
+            })",
+        };
+      });
+
+  auto result = client.fetch_root_spreadsheets_async().get();
+
+  REQUIRE(result.has_value());
+  CHECK(drive_requests == 2);
+  REQUIRE(result->size() == 3);
+  CHECK((*result)[0].id == "id1");
+  CHECK((*result)[1].id == "id2");
+  CHECK((*result)[2].id == "id3");
+}
+
 TEST_CASE("fetch_root_spreadsheets_async successful execution", "[client]") {
   auto const config = gsheetpp::ServiceAccountConfig{
       .client_email = "svc@example.iam.gserviceaccount.com",
