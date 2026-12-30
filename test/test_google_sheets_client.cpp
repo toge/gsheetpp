@@ -793,6 +793,33 @@ TEST_CASE("discarding a pending future does not block", "[client]") {
   CHECK(destroy_elapsed < std::chrono::milliseconds{250});
 }
 
+TEST_CASE("async calls from transport run inline to avoid pool deadlock", "[client]") {
+  auto outer_thread = std::thread::id{};
+  auto inner_thread = std::thread::id{};
+  auto inner_called = false;
+
+  using Client = gsheetpp::BasicGoogleSheetsClient<gsheetpp::ApiKeyAuth>;
+  auto client  = std::optional<Client>{};
+  client.emplace(gsheetpp::ApiKeyAuth{.api_key = "demo-key"},
+      [&](gsheetpp::detail::HttpRequest const& request) -> std::expected<gsheetpp::detail::HttpResponse, gsheetpp::GoogleSheetsError> {
+        if (request.url.find("outer-range") != std::string::npos) {
+          outer_thread = std::this_thread::get_id();
+          auto const inner = client->read_values_async("spreadsheet-id", "inner-range").get();
+          REQUIRE(inner.has_value());
+          return gsheetpp::detail::HttpResponse{.status_code = 200, .body = R"({"range":"outer-range","values":[]})"};
+        }
+        inner_thread = std::this_thread::get_id();
+        inner_called = true;
+        return gsheetpp::detail::HttpResponse{.status_code = 200, .body = R"({"range":"inner-range","values":[]})"};
+      });
+
+  auto const result = client->read_values_async("spreadsheet-id", "outer-range").get();
+
+  REQUIRE(result.has_value());
+  CHECK(inner_called);
+  CHECK(inner_thread == outer_thread);
+}
+
 TEST_CASE("async executor bounds concurrent worker threads", "[client]") {
   auto active     = std::atomic_int{0};
   auto max_active = std::atomic_int{0};

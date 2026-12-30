@@ -36,6 +36,9 @@ public:
 
   /**
    * @brief タスクをキューへ投入し、実行結果を待つ future を返します。
+   *
+   * ワーカースレッドから再入した場合は、プール枯渇によるデッドロックを避けるため
+   * その場でインライン実行します。
    * @tparam Fn 実行する callable の型です。
    * @param fn 実行する callable です。
    * @return タスクの結果を返す future です。
@@ -45,6 +48,10 @@ public:
     using Result = std::invoke_result_t<Fn>;
     auto task    = std::make_shared<std::packaged_task<Result()>>(std::forward<Fn>(fn));
     auto future  = task->get_future();
+    if (is_worker_thread()) {
+      (*task)();
+      return future;
+    }
     enqueue([task = std::move(task)] { (*task)(); });
     return future;
   }
@@ -53,6 +60,7 @@ private:
   explicit AsyncExecutor(unsigned worker_count);
   ~AsyncExecutor();
 
+  static auto is_worker_thread() -> bool;
   auto enqueue(std::function<void()> task) -> void;
   auto worker_loop() -> void;
 
