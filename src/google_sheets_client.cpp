@@ -1,6 +1,7 @@
 #include "gsheetpp/google_sheets_client.hpp"
 
 #include "google_sheets_client_detail.hpp"
+#include "gsheetpp/detail/async_executor.hpp"
 #include "http_client.hpp"
 
 #include <glaze/glaze.hpp>
@@ -959,6 +960,85 @@ auto parse_service_account_config(std::string_view json) -> std::expected<Servic
 }
 
 namespace detail {
+
+  /**
+   * @brief シングルトンの非同期エグゼキュータを返します。
+   * @return 共有エグゼキュータです。
+   */
+  auto AsyncExecutor::instance() -> AsyncExecutor& {
+    static auto executor = AsyncExecutor{std::clamp(std::thread::hardware_concurrency(), 2U, 8U)};
+    return executor;
+  }
+
+  AsyncExecutor::AsyncExecutor(unsigned worker_count) {
+    workers_.reserve(worker_count);
+    try {
+      for (auto i = 0U; i < worker_count; ++i) {
+        workers_.emplace_back([this] { worker_loop(); });
+      }
+    } catch (...) {
+      {
+        auto _    = std::scoped_lock{mutex_};
+        stopping_ = true;
+        while (!tasks_.empty()) {
+          tasks_.pop();
+        }
+      }
+      cv_.notify_all();
+      for (auto& worker : workers_) {
+        worker.join();
+      }
+      throw;
+    }
+  }
+
+  AsyncExecutor::~AsyncExecutor() {
+    {
+      auto _    = std::scoped_lock{mutex_};
+      stopping_ = true;
+      while (!tasks_.empty()) {
+        tasks_.pop();
+      }
+    }
+    cv_.notify_all();
+    for (auto& worker : workers_) {
+      worker.join();
+    }
+  }
+
+  /**
+   * @brief タスクをキューへ追加してワーカーへ通知します。
+   * @param task 実行するタスクです。
+   */
+  auto AsyncExecutor::enqueue(std::function<void()> task) -> void {
+    {
+      auto _ = std::scoped_lock{mutex_};
+      if (stopping_) {
+        return;
+      }
+      tasks_.push(std::move(task));
+    }
+    cv_.notify_one();
+  }
+
+  /**
+   * @brief ワーカースレッドのメインループです。
+   */
+  auto AsyncExecutor::worker_loop() -> void {
+    for (;;) {
+      auto task = std::function<void()>{};
+      {
+        auto lock = std::unique_lock{mutex_};
+        cv_.wait(lock, [this] { return stopping_ || !tasks_.empty(); });
+        if (stopping_ && tasks_.empty()) {
+          return;
+        }
+        task = std::move(tasks_.front());
+        tasks_.pop();
+      }
+      task();
+    }
+  }
 
   /**
    * @brief デフォルト transport を返します。

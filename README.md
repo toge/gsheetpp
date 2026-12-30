@@ -5,7 +5,7 @@ gsheetpp は、Google Sheets API v4 を扱うモダンな C++ 用クライアン
 
 ## 特徴
 
-- **非同期 API**: すべての通信を `std::future` 経由で実行 (内部で `std::launch::async` 固定)
+- **非同期 API**: すべての通信を `std::future` 経由で実行 (内部で有界スレッドプールを使用)
 - **型安全なエラー処理**: `std::expected` で成功/失敗を明示
 - **認証方式の切り替え**: `set_authenticator(...)` で別の認証モデルへ再束縛
 - **JWT サービスアカウント認証**: `jwt-cpp` と OpenSSL による RS256 署名

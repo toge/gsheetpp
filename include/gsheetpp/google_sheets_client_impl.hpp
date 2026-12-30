@@ -8,6 +8,7 @@
  * 利用者が直接 include する必要はありません。
  */
 
+#include "gsheetpp/detail/async_executor.hpp"
 #include "gsheetpp/google_sheets_client.hpp"
 
 #include <future>
@@ -347,14 +348,12 @@ struct BasicGoogleSheetsClient<Auth>::Impl {
 template <Authenticator Auth>
 template <class Fn>
 /**
- * @brief std::async の起動ポリシーを async 固定に統一する内部ヘルパです。
+ * @brief 有界スレッドプールへタスクを投入する内部ヘルパです。
  *
- * std::async(std::launch::async | std::launch::deferred, ...) を直接使うと
- * 実装によっては .get() まで実行が遅延する経路が選ばれてしまうため、
- * ライブラリ全体の方針として「即時に別スレッドへ逃がす」挙動を保証します。
+ * ワーカー数は固定されており、future を破棄してもタスク完了を暗黙に待ちません。
  */
 auto BasicGoogleSheetsClient<Auth>::run_async(Fn&& fn) -> std::future<std::invoke_result_t<Fn>> {
-  return std::async(std::launch::async, std::forward<Fn>(fn));
+  return detail::AsyncExecutor::instance().submit(std::forward<Fn>(fn));
 }
 
 template <Authenticator Auth>

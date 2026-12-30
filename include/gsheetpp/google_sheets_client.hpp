@@ -527,11 +527,9 @@ class BasicGoogleSheetsClient {
   auto execute_request(detail::HttpRequest request, bool retry_on_unauthorized) -> std::expected<detail::HttpResponse, GoogleSheetsError>;
 
   /**
-   * @brief 非同期実行を async ポリシーで起動する内部ヘルパです。
+   * @brief 非同期処理を有界スレッドプールへ投入する内部ヘルパです。
    *
-   * std::launch::async | std::launch::deferred ではなく、必ず async で
-   * スレッドを起動します。これにより .get() まで実行が遅延する deferred 経路や
-   * 標準ライブラリ実装依存の挙動を排除します。
+   * 返却された future を破棄してもタスク完了を暗黙に待たず、スレッド数も固定です。
    */
   template <class Fn>
   static auto run_async(Fn&& fn) -> std::future<std::invoke_result_t<Fn>>;
