@@ -964,6 +964,18 @@ auto parse_service_account_config(std::string_view json) -> std::expected<Servic
 
 namespace detail {
 
+  namespace {
+    thread_local bool is_async_worker_thread = false;
+  }  // namespace
+
+  /**
+   * @brief 現在スレッドがエグゼキュータのワーカーか判定します。
+   * @return ワーカースレッドの場合 true です。
+   */
+  auto AsyncExecutor::is_worker_thread() -> bool {
+    return is_async_worker_thread;
+  }
+
   /**
    * @brief シングルトンの非同期エグゼキュータを返します。
    * @return 共有エグゼキュータです。
@@ -1028,12 +1040,14 @@ namespace detail {
    * @brief ワーカースレッドのメインループです。
    */
   auto AsyncExecutor::worker_loop() -> void {
+    is_async_worker_thread = true;
     for (;;) {
       auto task = std::function<void()>{};
       {
         auto lock = std::unique_lock{mutex_};
         cv_.wait(lock, [this] { return stopping_ || !tasks_.empty(); });
         if (stopping_ && tasks_.empty()) {
+          is_async_worker_thread = false;
           return;
         }
         task = std::move(tasks_.front());
